@@ -1,0 +1,138 @@
+"""Shared application layer used by the CLI (rce.py) and the web remote (serve.py).
+
+Everything returns plain dicts so both front ends can serialise them as JSON.
+"""
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from .adapters import AdapterNotFound, load
+from .adapters.base import MissingDependency
+from .inventory import Inventory
+from .models import Device
+
+TV_CLASSES = {"android_tv", "android_tv_adb", "samsung_tv", "lg_tv", "sony_tv", "vestel_tv", "fire_tv",
+              "apple_tv", "philips_tv", "roku", "vizio_tv"}
+AUDIO_CLASSES = {"sonos", "denon", "dlna_renderer", "cast"}
+
+
+def device_summary(dev: Device) -> dict[str, Any]:
+    kind = "tv" if dev.device_class in TV_CLASSES else "audio" if dev.device_class in AUDIO_CLASSES else \
+        "light" if dev.device_class in ("hue_bridge", "shelly", "tasmota", "esphome", "kasa", "wled") else \
+        "vacuum" if dev.device_class in ("roborock", "roomba", "miio") else \
+        "computer" if dev.device_class in ("windows_pc", "linux_host", "mac", "gamestream_pc") else \
+        "console" if dev.device_class in ("playstation", "xbox") else \
+        "network" if dev.device_class == "router" else "other"
+    return {
+        "id": dev.id, "name": dev.name, "ip": dev.ip, "label": dev.label, "class": dev.device_class,
+        "kind": kind, "controllable": dev.controllable, "paired": dev.paired, "alive": dev.alive,
+        "adapters": dev.adapters, "model": dev.model, "manufacturer": dev.manufacturer or dev.vendor,
+        "note": dev.note, "last_seen": dev.last_seen,
+    }
+
+
+def list_devices(inv: Inventory) -> list[dict[str, Any]]:
+    order = inv.meta.get("last_order") or list(inv.devices)
+    devices = [inv.devices[i] for i in order if i in inv.devices]
+    rank = {"yes": 0, "pairing": 1, "login": 2, "no": 3}
+    devices.sort(key=lambda d: (rank.get(d.controllable, 9), not d.alive, d.name.lower()))
+    return [device_summary(d) for d in devices]
+
+
+def capabilities(dev: Device, inv: Inventory) -> dict[str, Any]:
+    report: dict[str, Any] = {**device_summary(dev), "adapters": []}
+    for name in dev.adapters:
+        entry: dict[str, Any] = {"adapter": name}
+        try:
+            cls = load(name)
+        except AdapterNotFound:
+            entry.update(available=False, reason="adapter not implemented in this build")
+            report["adapters"].append(entry)
+            continue
+        except Exception as exc:
+            entry.update(available=False, reason=f"adapter failed to import: {type(exc).__name__}: {exc}")
+            report["adapters"].append(entry)
+            continue
+        inst = cls(dev, inv)
+        missing = cls.dependency_missing()
+        entry.update(
+            label=cls.label, available=missing is None, needs_pairing=cls.needs_pairing,
+            needs_login=cls.needs_login, paired=inst.is_paired() if missing is None else None,
+            actions=[a.to_dict() for a in inst.capabilities()])
+        if missing:
+            entry.update(missing_package=missing, install=f"rce setup {cls.extra or name}")
+        elif cls.needs_pairing and not inst.is_paired():
+            entry["next_step"] = f"rce pair {dev.id} --adapter {name}"
+        elif cls.needs_login:
+            entry["logged_in"] = inst.is_logged_in()
+            if not entry["logged_in"]:
+                entry["next_step"] = f"rce login {name}   (user runs this in their own terminal)"
+        entry["ready"] = bool(entry.get("available")) and (entry.get("paired") is not False) and \
+            (entry.get("logged_in", True) is not False)
+        report["adapters"].append(entry)
+    return report
+
+
+def choose_adapter(dev: Device, inv: Inventory, action: str, wanted: str | None = None):
+    """Pick the adapter instance that should run `action`. Returns (instance|None, problems)."""
+    candidates = [wanted] if wanted else dev.adapters
+    chosen = fallback = None
+    problems: list[str] = []
+    for name in candidates:
+        try:
+            cls = load(name)
+        except AdapterNotFound:
+            problems.append(f"{name}: not implemented")
+            continue
+        inst = cls(dev, inv)
+        if inst.action(action) is None:
+            continue
+        missing = cls.dependency_missing()
+        if missing:
+            problems.append(f"{name}: needs package {missing} (rce setup {cls.extra or name})")
+            continue
+        ready = inst.is_paired() and inst.is_logged_in()
+        if not ready and not wanted:
+            fallback = fallback or inst
+            problems.append(f"{name}: needs {'pairing' if cls.needs_pairing else 'login'} first")
+            continue
+        chosen = inst
+        break
+    return chosen or fallback, problems
+
+
+def run_action(dev: Device, inv: Inventory, action: str, args: list[str], adapter: str | None = None,
+               confirmed: bool = False) -> tuple[dict[str, Any], int]:
+    """Execute one action. Returns (payload, exit_code) where exit_code follows the CLI convention:
+    0 ok, 1 failed, 3 no adapter, 4 missing dependency, 6 needs confirmation."""
+    chosen, problems = choose_adapter(dev, inv, action, adapter)
+    if chosen is None:
+        return ({"ok": False, "message": f"no adapter of {dev.id} can do '{action}'", "problems": problems,
+                 "hint": f"rce capabilities {dev.id}", "device": dev.id, "action": action}, 3)
+    act = chosen.action(action)
+    if act.confirm and not confirmed:
+        return ({"ok": False, "message": f"'{action}' needs explicit confirmation", "adapter": chosen.name,
+                 "needs_confirmation": True, "device": dev.id, "action": action,
+                 "hint": "ask the user, then rerun with --yes"}, 6)
+    try:
+        res = asyncio.run(chosen.do(action, list(args)))
+    except MissingDependency as exc:
+        return ({"ok": False, "message": str(exc), "hint": f"rce setup {exc.extra}", "device": dev.id,
+                 "action": action, "adapter": chosen.name}, 4)
+    except Exception as exc:
+        return ({"ok": False, "message": f"{type(exc).__name__}: {exc}", "adapter": chosen.name,
+                 "device": dev.id, "action": action}, 1)
+    payload = {**res.to_dict(), "adapter": chosen.name, "device": dev.id, "action": action}
+    return payload, 0 if res.ok else 1
+
+
+def status(dev: Device, inv: Inventory, adapter: str | None = None) -> dict[str, Any]:
+    chosen, problems = choose_adapter(dev, inv, "status", adapter)
+    if chosen is None:
+        return {"ok": False, "message": "no adapter offers status", "problems": problems, "device": dev.id}
+    try:
+        res = asyncio.run(chosen.status())
+    except Exception as exc:
+        return {"ok": False, "message": f"{type(exc).__name__}: {exc}", "adapter": chosen.name, "device": dev.id}
+    return {**res.to_dict(), "adapter": chosen.name, "device": dev.id}

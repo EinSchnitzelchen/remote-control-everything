@@ -1,0 +1,344 @@
+"""`rce serve`: a small LAN web server that turns any phone into a remote control.
+
+Pure standard library (ThreadingHTTPServer). Serves the single-page UI from web/remote.html and
+a JSON API over the same adapters Claude uses. Access needs a token that is generated on first
+start and embedded in the URL the command prints; the page keeps it in localStorage.
+
+    GET  /                                  UI (token via ?token=... on first open)
+    GET  /api/devices                       inventory, controllable first
+    GET  /api/devices/<id>/capabilities
+    GET  /api/devices/<id>/status
+    POST /api/devices/<id>/do               {"action": "...", "args": [...], "adapter": "...", "confirmed": true}
+    POST /api/scan                          rescan the network (10-20 s)
+    GET  /api/health                        {"ok": true} - no token needed
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import platform
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from . import api
+from .inventory import RCE_HOME, Inventory, ensure_home, restrict_permissions
+
+WEB_DIR = Path(__file__).parent / "web"
+CONFIG_FILE = RCE_HOME / "serve.json"
+LOG_FILE = RCE_HOME / "serve.log"
+DEFAULT_PORT = 8765
+
+log = logging.getLogger("rce.serve")
+
+
+# ---- configuration ----------------------------------------------------------------------
+def load_config() -> dict[str, Any]:
+    ensure_home()
+    if CONFIG_FILE.exists():
+        try:
+            return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    cfg = {"token": secrets.token_urlsafe(18), "port": DEFAULT_PORT, "host": "0.0.0.0"}
+    save_config(cfg)
+    return cfg
+
+
+def save_config(cfg: dict[str, Any]) -> None:
+    ensure_home()
+    existed = CONFIG_FILE.exists()
+    CONFIG_FILE.write_text(json.dumps(cfg, indent=1), encoding="utf-8")
+    if not existed:
+        restrict_permissions(CONFIG_FILE)
+
+
+def lan_addresses() -> list[str]:
+    addrs: set[str] = set()
+    try:
+        from .netinfo import detect
+        addrs.add(detect().local_ip)
+    except Exception:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if not ip.startswith("127.") and not ip.startswith("169.254."):
+                addrs.add(ip)
+    except Exception:
+        pass
+    return sorted(addrs)
+
+
+def remote_urls(cfg: dict[str, Any]) -> list[str]:
+    return [f"http://{ip}:{cfg['port']}/?token={cfg['token']}" for ip in lan_addresses()]
+
+
+# ---- request handling -------------------------------------------------------------------
+class RemoteHandler(BaseHTTPRequestHandler):
+    server_version = "rce/0.1"
+    cfg: dict[str, Any] = {}
+    lock = threading.Lock()          # adapters are not designed for parallel use on one device
+
+    # -- helpers --
+    def _send(self, status: int, payload: Any, content_type: str = "application/json; charset=utf-8") -> None:
+        body = payload if isinstance(payload, (bytes, bytearray)) else \
+            json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _authorized(self, query: dict[str, list[str]]) -> bool:
+        token = self.headers.get("X-RCE-Token") or (query.get("token") or [None])[0]
+        return bool(token) and secrets.compare_digest(token, self.cfg["token"])
+
+    def _json_body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > 65536:
+            return {}
+        try:
+            return json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+        except Exception:
+            return {}
+
+    def log_message(self, fmt: str, *args: Any) -> None:   # quiet console, file log instead
+        log.info("%s %s", self.address_string(), fmt % args)
+
+    def _device(self, inv: Inventory, dev_id: str):
+        dev = inv.resolve(dev_id)
+        if dev is None:
+            self._send(404, {"ok": False, "message": f"unknown device '{dev_id}'"})
+        return dev
+
+    # -- routes --
+    def do_GET(self) -> None:
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        parts = [p for p in url.path.split("/") if p]
+        if not parts:
+            page = (WEB_DIR / "remote.html").read_bytes()
+            self._send(200, page, "text/html; charset=utf-8")
+            return
+        if parts == ["api", "health"]:
+            self._send(200, {"ok": True, "version": self.server_version})
+            return
+        if parts[0] != "api":
+            self._send(404, {"ok": False, "message": "not found"})
+            return
+        if not self._authorized(query):
+            self._send(401, {"ok": False, "message": "missing or wrong token"})
+            return
+        inv = Inventory()
+        if parts == ["api", "devices"]:
+            self._send(200, {"devices": api.list_devices(inv), "last_scan": inv.meta.get("last_scan"),
+                             "network": inv.meta.get("network")})
+            return
+        if len(parts) == 4 and parts[1] == "devices":
+            dev = self._device(inv, parts[2])
+            if dev is None:
+                return
+            if parts[3] == "capabilities":
+                self._send(200, api.capabilities(dev, inv))
+                return
+            if parts[3] == "status":
+                with self.lock:
+                    self._send(200, api.status(dev, inv, (query.get("adapter") or [None])[0]))
+                return
+        self._send(404, {"ok": False, "message": "not found"})
+
+    def do_POST(self) -> None:
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        parts = [p for p in url.path.split("/") if p]
+        if not self._authorized(query):
+            self._send(401, {"ok": False, "message": "missing or wrong token"})
+            return
+        body = self._json_body()
+        if parts == ["api", "shutdown"]:
+            self._send(200, {"ok": True, "message": "shutting down"})
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+            return
+        if parts == ["api", "scan"]:
+            from .scan import scan
+            with self.lock:
+                devices, meta = scan(use_fritz=True, probe_ports=True)
+            self._send(200, {"devices": [api.device_summary(d) for d in devices], "meta": meta})
+            return
+        if len(parts) == 4 and parts[1] == "devices" and parts[3] == "do":
+            inv = Inventory()
+            dev = self._device(inv, parts[2])
+            if dev is None:
+                return
+            action = str(body.get("action") or "").strip()
+            if not action:
+                self._send(400, {"ok": False, "message": "action required"})
+                return
+            args = [str(a) for a in (body.get("args") or [])]
+            with self.lock:
+                payload, code = api.run_action(dev, inv, action, args, body.get("adapter"),
+                                               confirmed=bool(body.get("confirmed")))
+            status = 200 if code == 0 else 409 if code == 6 else 400
+            self._send(status, payload)
+            return
+        self._send(404, {"ok": False, "message": "not found"})
+
+
+# ---- server -----------------------------------------------------------------------------
+def make_server(cfg: dict[str, Any]) -> ThreadingHTTPServer:
+    RemoteHandler.cfg = cfg
+    httpd = ThreadingHTTPServer((cfg.get("host", "0.0.0.0"), int(cfg.get("port", DEFAULT_PORT))), RemoteHandler)
+    httpd.daemon_threads = True
+    return httpd
+
+
+def run(port: int | None = None, host: str | None = None) -> int:
+    ensure_home()
+    logging.basicConfig(filename=str(LOG_FILE), level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    cfg = load_config()
+    changed = False
+    if port and port != cfg.get("port"):
+        cfg["port"], changed = port, True
+    if host and host != cfg.get("host"):
+        cfg["host"], changed = host, True
+    if changed:
+        save_config(cfg)
+    try:
+        httpd = make_server(cfg)
+    except OSError as exc:
+        sys.stderr.write(f"cannot listen on port {cfg['port']}: {exc}\n")
+        return 1
+    urls = remote_urls(cfg)
+    sys.stderr.write("rce remote is running. Open on your phone (same Wi-Fi):\n")
+    for u in urls:
+        sys.stderr.write(f"  {u}\n")
+    sys.stderr.write(f"log: {LOG_FILE}\nPress Ctrl+C to stop.\n")
+    sys.stderr.flush()
+    log.info("serving on %s:%s", cfg["host"], cfg["port"])
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+    return 0
+
+
+# ---- autostart --------------------------------------------------------------------------
+def _rce_script() -> Path:
+    return Path(__file__).resolve().parent.parent / "rce.py"
+
+
+def _venv_pythonw() -> Path:
+    exe = Path(sys.executable)
+    if os.name == "nt":
+        pyw = exe.with_name("pythonw.exe")
+        return pyw if pyw.exists() else exe
+    return exe
+
+
+def autostart_path() -> Path:
+    system = platform.system()
+    if system == "Windows":
+        return Path(os.environ.get("APPDATA", Path.home() / "AppData/Roaming")) / \
+            "Microsoft/Windows/Start Menu/Programs/Startup/rce-remote.vbs"
+    if system == "Darwin":
+        return Path.home() / "Library/LaunchAgents/dev.rce.remote.plist"
+    return Path.home() / ".config/systemd/user/rce-remote.service"
+
+
+def install_autostart() -> dict[str, Any]:
+    system = platform.system()
+    target = autostart_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    py, script = _venv_pythonw(), _rce_script()
+    if system == "Windows":
+        target.write_text(
+            'Set sh = CreateObject("WScript.Shell")\n'
+            f'sh.Run """{py}"" ""{script}"" serve", 0, False\n', encoding="utf-8")
+        started = _spawn_detached([str(py), str(script), "serve"])
+        return {"ok": True, "installed": str(target), "started_now": started,
+                "note": "Starts hidden at every Windows logon. Windows Firewall may ask once to allow Python; choose private networks."}
+    if system == "Darwin":
+        target.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>dev.rce.remote</string>
+  <key>ProgramArguments</key><array><string>{py}</string><string>{script}</string><string>serve</string></array>
+  <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+</dict></plist>
+""", encoding="utf-8")
+        subprocess.run(["launchctl", "load", "-w", str(target)], capture_output=True)
+        return {"ok": True, "installed": str(target), "started_now": True}
+    target.write_text(f"""[Unit]
+Description=rce remote (Remote Control Everything web remote)
+After=network-online.target
+
+[Service]
+ExecStart={py} {script} serve
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+""", encoding="utf-8")
+    res = subprocess.run(["systemctl", "--user", "enable", "--now", "rce-remote.service"], capture_output=True, text=True)
+    return {"ok": res.returncode == 0, "installed": str(target), "started_now": res.returncode == 0,
+            "note": (res.stderr or "").strip() or None}
+
+
+def uninstall_autostart() -> dict[str, Any]:
+    system = platform.system()
+    target = autostart_path()
+    if system == "Darwin":
+        subprocess.run(["launchctl", "unload", "-w", str(target)], capture_output=True)
+    elif system == "Linux":
+        subprocess.run(["systemctl", "--user", "disable", "--now", "rce-remote.service"], capture_output=True)
+    existed = target.exists()
+    target.unlink(missing_ok=True)
+    return {"ok": True, "removed": str(target) if existed else None,
+            "note": None if system != "Windows" else "A server started in this logon keeps running until logoff or 'rce serve --stop'."}
+
+
+def _spawn_detached(cmd: list[str]) -> bool:
+    try:
+        kwargs: dict[str, Any] = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        if os.name == "nt":
+            kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        else:
+            kwargs["start_new_session"] = True
+        subprocess.Popen(cmd, **kwargs)
+        return True
+    except Exception:
+        return False
+
+
+def is_running(cfg: dict[str, Any]) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", int(cfg.get("port", DEFAULT_PORT))), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def stop_running(cfg: dict[str, Any]) -> bool:
+    """Ask a running server to exit (token-protected endpoint)."""
+    import http.client
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", int(cfg.get("port", DEFAULT_PORT)), timeout=3)
+        conn.request("POST", "/api/shutdown", body="{}", headers={"X-RCE-Token": cfg["token"], "Content-Type": "application/json"})
+        conn.getresponse().read()
+        return True
+    except Exception:
+        return False

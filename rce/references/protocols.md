@@ -279,6 +279,25 @@ Detected as `router` by default-gateway position and SSDP `InternetGatewayDevice
 | Printers | mDNS `_ipp`, `_printer`, `_pdl-datastream`; ports 631/9100 | Nothing worth controlling remotely |
 | NAS | Synology/QNAP OUI, `_http` TXT `vendor=synology`, port 5000 | Only Wake-on-LAN offered |
 
+## Phone remote and remote access
+
+`rce serve` (scripts/rce/serve.py, UI in scripts/rce/web/remote.html) is a standard-library HTTP
+server on port 8765 with a token in the URL. It calls the same `rce.api` layer as the CLI, so
+one adapter instance runs at a time (a lock serialises device calls). Autostart is user-level:
+a `.vbs` in the Windows Startup folder, a launchd agent on macOS, a systemd user unit on Linux.
+
+Why the phone cannot talk to devices directly: a page served over HTTPS (any Claude artifact)
+may not fetch `http://192.168.x.x` (mixed content), a browser cannot send Wake-on-LAN (UDP), and
+SOAP/TR-064 calls need headers that trigger CORS preflights the devices do not answer. Something
+on the LAN has to be awake and run the adapters; today that is the PC.
+
+Planned second stage (not built): with `rce login fritz`, `rce serve --expose` would use TR-064
+to add a port share for 8765 with AVM's "start this computer automatically when accessed from the
+internet" flag (`X_AVM-DE_SetAutoWakeOnLANByMACAddress`), read the MyFRITZ! hostname, obtain a
+Let's Encrypt certificate for it (HTTP-01 through a temporary port-80 share) and serve HTTPS.
+Then the PC may sleep, the FRITZ!Box wakes it on the first request (~15-30 s), the remote works
+from anywhere, and a Claude artifact can call it. `--unexpose` removes the shares again.
+
 ## Discovery internals
 
 - **ARP table** (`arp -a` / `ip neigh`) - instant, gives MACs for everything the OS talked to.

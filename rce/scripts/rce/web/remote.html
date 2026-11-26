@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#15171c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>rce remote</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#15171c; --surface:#1d2128; --key:#272c35; --key-hi:#323946; --edge:#0d0f13;
+  --ink:#e9e6dd; --ink-dim:#9a9b93; --ink-faint:#5e615f;
+  --led:#ffb02e; --led-glow:rgba(255,176,46,.45); --ok:#6fc3b8; --warn:#ff6b57;
+  --nf:#e50914; --yt:#ff0000; --pv:#00a8e1; --dp:#113ccf; --sp:#1db954;
+  --r:16px; --pad:16px;
+  --display:"Barlow Condensed",system-ui,sans-serif; --body:"Barlow",system-ui,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px}
+body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overscroll-behavior:none;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--led);outline-offset:2px}
+.hidden{display:none!important}
+/* header */
+header{display:flex;align-items:center;gap:12px;padding:14px var(--pad) 8px;position:sticky;top:0;background:linear-gradient(var(--bg) 70%,transparent);z-index:2}
+header h1{font-family:var(--display);font-weight:700;font-size:26px;letter-spacing:.02em;margin:0;flex:1;text-transform:uppercase}
+header h1 small{display:block;font:500 12px var(--body);letter-spacing:.12em;color:var(--ink-dim);text-transform:uppercase}
+.iconbtn{width:44px;height:44px;border-radius:12px;background:var(--surface);display:grid;place-items:center;color:var(--ink-dim)}
+.iconbtn:active{background:var(--key-hi)}
+/* LED */
+.led{width:10px;height:10px;border-radius:50%;background:var(--ink-faint);box-shadow:0 0 0 2px var(--edge) inset;flex:none;transition:background .3s,box-shadow .3s}
+.led.on{background:var(--led);box-shadow:0 0 10px 2px var(--led-glow)}
+.led.standby{background:#7a5a1c}
+.led.busy{animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+/* device list */
+main{padding:0 var(--pad) 24px;max-width:560px;margin:0 auto}
+.section-label{font:600 12px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);margin:18px 2px 8px}
+.card{width:100%;display:flex;align-items:center;gap:14px;padding:14px;border-radius:var(--r);background:var(--surface);margin-bottom:10px;text-align:left;box-shadow:0 1px 0 var(--key-hi) inset}
+.card:active{background:var(--key)}
+.card .glyph{width:46px;height:46px;border-radius:12px;background:var(--key);display:grid;place-items:center;color:var(--ink-dim);flex:none}
+.card .glyph svg{width:24px;height:24px}
+.card .t{flex:1;min-width:0}
+.card .t b{display:block;font-family:var(--display);font-weight:600;font-size:20px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .t span{display:block;font-size:13px;color:var(--ink-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.muted{opacity:.55}
+.tag{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;padding:4px 8px;border-radius:999px;background:var(--key);color:var(--ink-dim);flex:none}
+.tag.ok{color:var(--ok)} .tag.warn{color:var(--led)}
+.empty{text-align:center;color:var(--ink-dim);padding:40px 20px;line-height:1.5}
+.empty b{display:block;font-family:var(--display);font-size:22px;color:var(--ink);margin-bottom:6px}
+.primary{display:inline-block;margin-top:14px;padding:12px 20px;border-radius:12px;background:var(--led);color:#1a1200;font-weight:600}
+/* remote */
+.remote{display:flex;flex-direction:column;gap:14px;padding-bottom:28px}
+.row{display:grid;gap:10px}
+.row.c3{grid-template-columns:repeat(3,1fr)} .row.c4{grid-template-columns:repeat(4,1fr)} .row.c2{grid-template-columns:repeat(2,1fr)}
+.key{height:56px;border-radius:14px;background:var(--key);display:grid;place-items:center;font-family:var(--display);font-weight:600;font-size:17px;letter-spacing:.03em;text-transform:uppercase;color:var(--ink);box-shadow:0 2px 0 var(--edge),0 1px 0 var(--key-hi) inset;transition:transform .05s}
+.key:active,.key.pressed{transform:translateY(2px);box-shadow:0 0 0 var(--edge),0 1px 0 var(--key-hi) inset;background:var(--key-hi)}
+.key svg{width:24px;height:24px}
+.key.power{background:#2b2418;color:var(--led)}
+.key.danger{color:var(--warn)}
+.key small{font:500 11px var(--body);letter-spacing:.1em;color:var(--ink-dim);margin-top:2px}
+/* d-pad + rockers */
+.midrow{display:grid;grid-template-columns:64px 1fr 64px;gap:12px;align-items:center}
+.rocker{display:flex;flex-direction:column;background:var(--key);border-radius:999px;overflow:hidden;box-shadow:0 2px 0 var(--edge),0 1px 0 var(--key-hi) inset;height:200px}
+.rocker button{flex:1;display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:22px}
+.rocker button:active{background:var(--key-hi)}
+.rocker .lbl{flex:none;text-align:center;font:600 11px var(--body);letter-spacing:.14em;color:var(--ink-dim);padding:4px 0}
+.dpad{position:relative;aspect-ratio:1;max-width:220px;margin:0 auto;width:100%;border-radius:50%;background:radial-gradient(circle at 50% 40%,var(--key-hi),var(--key) 70%);box-shadow:0 3px 0 var(--edge),0 1px 0 var(--key-hi) inset}
+.dpad button{position:absolute;width:33%;height:33%;display:grid;place-items:center;color:var(--ink);border-radius:50%}
+.dpad button:active{background:rgba(255,255,255,.07)}
+.dpad .u{top:0;left:33.5%} .dpad .d{bottom:0;left:33.5%} .dpad .l{left:0;top:33.5%} .dpad .r{right:0;top:33.5%}
+.dpad .ok{top:30%;left:30%;width:40%;height:40%;background:var(--surface);box-shadow:0 2px 0 var(--edge),0 0 0 3px var(--bg);font-family:var(--display);font-weight:700;font-size:18px;letter-spacing:.08em}
+.dpad .ok:active{background:var(--key-hi)}
+.dpad svg{width:26px;height:26px}
+/* apps */
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.apps .key{height:46px;font-size:14px;letter-spacing:.06em;color:#fff}
+.app-netflix{background:var(--nf)!important}.app-youtube{background:var(--yt)!important}.app-prime{background:var(--pv)!important}.app-disney{background:var(--dp)!important}.app-spotify{background:var(--sp)!important}
+/* generic */
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.grid .key{height:60px;font-size:16px;text-transform:none;letter-spacing:0;padding:0 10px;text-align:center}
+.grid .key.wide{grid-column:span 2}
+details{background:var(--surface);border-radius:var(--r);padding:10px 14px}
+summary{cursor:pointer;font-family:var(--display);font-weight:600;font-size:17px;color:var(--ink-dim)}
+/* status + toast */
+.status{display:flex;gap:14px;flex-wrap:wrap;color:var(--ink-dim);font-size:13px;padding:0 4px}
+.status b{color:var(--ink);font-weight:500}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;background:var(--surface);color:var(--ink);padding:12px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:92vw;font-size:14px;transition:.2s;pointer-events:none;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%)}
+.toast.err{border-left:3px solid var(--warn)} .toast.ok{border-left:3px solid var(--ok)}
+/* dialog */
+dialog{border:0;border-radius:var(--r);background:var(--surface);color:var(--ink);padding:20px;max-width:360px;width:90vw}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{font-family:var(--display);margin:0 0 8px;font-size:22px}
+dialog p{margin:0 0 14px;color:var(--ink-dim);line-height:1.45}
+dialog code{display:block;background:var(--bg);padding:10px;border-radius:8px;font-size:13px;margin-bottom:14px;word-break:break-all}
+dialog input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--key-hi);background:var(--bg);color:var(--ink);font:inherit;margin-bottom:14px}
+.dlg-actions{display:flex;gap:10px;justify-content:flex-end}
+.dlg-actions button{padding:10px 16px;border-radius:10px;background:var(--key);font-weight:600}
+.dlg-actions .go{background:var(--led);color:#1a1200}
+.dlg-actions .go.danger{background:var(--warn);color:#fff}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <button class="iconbtn hidden" id="back" aria-label="Back to devices">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+  </button>
+  <div class="led" id="led" aria-hidden="true"></div>
+  <h1 id="title">Remote<small id="subtitle">your devices</small></h1>
+  <button class="iconbtn" id="rescan" aria-label="Scan the network">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
+  </button>
+</header>
+<main id="main"></main>
+<div class="toast" id="toast" role="status"></div>
+<dialog id="dlg"></dialog>
+
+<script>
+(() => {
+const $ = (s, el=document) => el.querySelector(s);
+const main = $('#main'), led = $('#led'), toast = $('#toast'), dlg = $('#dlg');
+const url = new URL(location.href);
+let token = url.searchParams.get('token');
+try { if (token) { localStorage.setItem('rce.token', token); history.replaceState(null, '', location.pathname); } else token = localStorage.getItem('rce.token'); } catch (e) {}
+
+const ICONS = {
+  tv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+  audio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="3" width="12" height="18" rx="2"/><circle cx="12" cy="14" r="3.5"/><circle cx="12" cy="7.5" r="1"/></svg>',
+  light: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 3.6 10.8c-.5.4-.6.9-.6 1.2v1H9v-1c0-.3-.1-.8-.6-1.2A6 6 0 0 1 12 3z"/></svg>',
+  vacuum: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v3M4 12h3"/></svg>',
+  computer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>',
+  console: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 8h12a4 4 0 0 1 4 4v3a3 3 0 0 1-5.2 2L15 15H9l-1.8 2A3 3 0 0 1 2 15v-3a4 4 0 0 1 4-4z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".8"/><circle cx="18" cy="13.5" r=".8"/></svg>',
+  network: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="13" width="18" height="6" rx="2"/><path d="M7 16h.01M11 16h.01M12 13V8M8 8h8"/></svg>',
+  other: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+  power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+  left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
+  right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+  menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>',
+  input: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 4v16"/></svg>',
+};
+const KIND_LABEL = {tv:'TV & streaming', audio:'Audio', light:'Lights & plugs', vacuum:'Vacuums', computer:'Computers', console:'Consoles', network:'Network', other:'Other'};
+
+let state = {view:'list', devices:[], device:null, caps:null, status:null};
+
+// ---- api --------------------------------------------------------------------------
+async function api(path, opts={}) {
+  const r = await fetch(path, {...opts, headers:{'Content-Type':'application/json','X-RCE-Token':token||'', ...(opts.headers||{})}});
+  const data = await r.json().catch(() => ({ok:false, message:'bad response'}));
+  if (r.status === 401) { showToast('Wrong or missing access token. Open the link that rce serve printed.', 'err'); throw new Error('unauthorized'); }
+  return {status:r.status, data};
+}
+function showToast(msg, kind='') { toast.textContent = msg; toast.className = 'toast show ' + kind; clearTimeout(showToast.t); showToast.t = setTimeout(() => toast.className = 'toast', 2600); }
+function buzz(ms=12) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
+
+// ---- device list --------------------------------------------------------------------
+async function loadDevices() {
+  $('#back').classList.add('hidden'); $('#title').firstChild.textContent = 'Remote'; $('#subtitle').textContent = 'your devices';
+  led.className = 'led busy';
+  const {data} = await api('/api/devices');
+  state.devices = data.devices || [];
+  led.className = 'led';
+  renderList();
+}
+function renderList() {
+  const groups = {};
+  for (const d of state.devices) { if (d.controllable === 'no') continue; (groups[d.kind] ||= []).push(d); }
+  const rest = state.devices.filter(d => d.controllable === 'no');
+  if (!state.devices.length) {
+    main.innerHTML = `<div class="empty"><b>No devices yet</b>Scan the network to find what is around you.<br><button class="primary" id="scan">Scan now</button></div>`;
+    $('#scan').onclick = rescan; return;
+  }
+  let html = '';
+  for (const kind of ['tv','audio','light','vacuum','computer','console','network','other']) {
+    if (!groups[kind]) continue;
+    html += `<div class="section-label">${KIND_LABEL[kind]}</div>`;
+    for (const d of groups[kind]) html += card(d);
+  }
+  if (rest.length) { html += `<div class="section-label">Detected, not controllable</div>`; for (const d of rest) html += card(d, true); }
+  main.innerHTML = html;
+  main.querySelectorAll('.card[data-id]').forEach(el => el.onclick = () => openDevice(el.dataset.id));
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function card(d, muted=false) {
+  const tag = d.controllable === 'yes' || d.paired ? '<span class="tag ok">ready</span>' : d.controllable === 'pairing' ? '<span class="tag warn">pair first</span>' : d.controllable === 'login' ? '<span class="tag warn">login first</span>' : `<span class="tag">${esc(d.class.replace(/_/g,' '))}</span>`;
+  const sub = [d.manufacturer, d.model, d.alive ? '' : 'offline'].filter(Boolean).join(' · ') || d.label;
+  return `<button class="card ${muted?'muted':''}" ${muted?'':`data-id="${esc(d.id)}"`}><span class="glyph">${ICONS[d.kind]||ICONS.other}</span><span class="t"><b>${esc(d.name)}</b><span>${esc(sub)}</span></span>${tag}</button>`;
+}
+async function rescan() {
+  led.className = 'led busy'; showToast('Scanning the network, 10-20 seconds…');
+  try { const {data} = await api('/api/scan', {method:'POST', body:'{}'}); state.devices = data.devices || []; showToast(`${state.devices.length} devices found`, 'ok'); }
+  catch (e) { showToast('Scan failed', 'err'); }
+  led.className = 'led'; if (state.view === 'list') renderList();
+}
+$('#rescan').onclick = rescan;
+$('#back').onclick = () => { state.view = 'list'; loadDevices(); };
+
+// ---- remote -------------------------------------------------------------------------
+async function openDevice(id) {
+  const d = state.devices.find(x => x.id === id); if (!d) return;
+  state.view = 'remote'; state.device = d; state.caps = null; state.status = null;
+  $('#back').classList.remove('hidden'); $('#title').firstChild.textContent = d.name; $('#subtitle').textContent = d.label;
+  led.className = 'led busy'; main.innerHTML = '<div class="empty">Loading…</div>';
+  const {data} = await api(`/api/devices/${encodeURIComponent(id)}/capabilities`);
+  state.caps = data; renderRemote(); refreshStatus();
+}
+function actions() {
+  const out = new Map();
+  for (const a of (state.caps?.adapters || [])) { if (!a.available) continue; for (const act of a.actions || []) if (!out.has(act.name)) out.set(act.name, {...act, adapter:a.adapter, ready:a.ready}); }
+  return out;
+}
+function renderRemote() {
+  const acts = actions(), d = state.device;
+  const notReady = (state.caps?.adapters||[]).filter(a => a.next_step).map(a => a.next_step);
+  let html = `<div class="remote"><div class="status" id="status"></div>`;
+  if (notReady.length) html += `<details open><summary>Needs a one-time step</summary><p style="color:var(--ink-dim);font-size:14px;line-height:1.5">Ask Claude, or run in a terminal on the PC:<br>${notReady.map(s=>`<code style="color:var(--ink)">${esc(s)}</code>`).join('<br>')}</p></details>`;
+  const has = n => acts.has(n);
+  if (d.kind === 'tv' || d.kind === 'audio') {
+    // row 1: power / input / mute
+    html += `<div class="row c3">` + key('power', has('power')?'power':has('on')?'on':null, ICONS.power, 'power') + key('input', has('input')?'input':has('source')?'source':null, ICONS.input) + key('mute', has('mute')?'mute':null, ICONS.mute) + `</div>`;
+    // row 2: rockers + dpad
+    const vol = has('volume_up') || has('volume_down'), ch = has('channel_up') || has('channel_down');
+    const dpad = has('ok') || has('up');
+    if (vol || ch || dpad) {
+      html += `<div class="midrow">` + (vol ? rocker('VOL', 'volume_up', 'volume_down') : '<span></span>') +
+        (dpad ? `<div class="dpad"><button class="u" data-act="up" aria-label="Up">${ICONS.up}</button><button class="l" data-act="left" aria-label="Left">${ICONS.left}</button><button class="ok" data-act="ok">OK</button><button class="r" data-act="right" aria-label="Right">${ICONS.right}</button><button class="d" data-act="down" aria-label="Down">${ICONS.down}</button></div>` : '<span></span>') +
+        (ch ? rocker('CH', 'channel_up', 'channel_down') : vol && !ch && has('volume') ? volSlider() : '<span></span>') + `</div>`;
+    }
+    // row 3: nav
+    html += `<div class="row c3">` + key('home', has('home')?'home':null, ICONS.home) + key('back', has('back')?'back':null, ICONS.back) + key('menu', has('menu')?'menu':has('settings')?'settings':null, ICONS.menu) + `</div>`;
+    // row 4: transport
+    if (has('play') || has('pause') || has('play_pause'))
+      html += `<div class="row c3">` + key('play', has('play')?'play':has('play_pause')?'play_pause':null, ICONS.play) + key('pause', has('pause')?'pause':has('play_pause')?'play_pause':null, ICONS.pause) + key('stop', has('stop')?'stop':null, ICONS.stop) + `</div>`;
+    // apps
+    if (has('launch')) {
+      const apps = [['netflix','Netflix'],['youtube','YouTube'],['prime','Prime'],['disney','Disney+'],['spotify','Spotify']].filter(([k]) => d.kind==='tv' || k==='spotify');
+      html += `<div class="apps">` + apps.map(([k,l]) => `<button class="key app-${k}" data-act="launch" data-args="${k}">${l}</button>`).join('') + `</div>`;
+    }
+    const used = new Set(['power','on','input','source','mute','volume_up','volume_down','volume','channel_up','channel_down','up','down','left','right','ok','home','back','menu','settings','play','pause','play_pause','stop','launch','status']);
+    const extra = [...acts.values()].filter(a => !used.has(a.name));
+    if (extra.length) html += `<details><summary>More (${extra.length})</summary><div class="grid" style="margin-top:10px">` + extra.map(a => genericKey(a)).join('') + `</div></details>`;
+  } else {
+    const list = [...acts.values()].filter(a => a.name !== 'status');
+    html += `<div class="grid">` + list.map(a => genericKey(a)).join('') + `</div>`;
+  }
+  html += `</div>`;
+  main.innerHTML = html;
+  main.querySelectorAll('[data-act]').forEach(el => el.onclick = () => press(el));
+  const slider = $('#vol'); if (slider) slider.onchange = () => send('volume', [slider.value]);
+}
+function key(label, act, icon, cls='') {
+  if (!act) return `<span></span>`;
+  return `<button class="key ${cls}" data-act="${act}" aria-label="${label}">${icon}</button>`;
+}
+function rocker(lbl, upAct, downAct) {
+  return `<div class="rocker"><button data-act="${upAct}" aria-label="${lbl} up">+</button><span class="lbl">${lbl}</span><button data-act="${downAct}" aria-label="${lbl} down">−</button></div>`;
+}
+function volSlider() { return `<div class="rocker" style="padding:10px 0;justify-content:center"><input id="vol" type="range" min="0" max="100" value="${state.status?.data?.volume ?? 20}" orient="vertical" style="writing-mode:vertical-lr;direction:rtl;height:150px;margin:auto"></div>`; }
+function genericKey(a) {
+  const needsArgs = (a.args||[]).some(x => x.required);
+  return `<button class="key ${a.confirm?'danger':''} ${a.name.length>14?'wide':''}" data-act="${esc(a.name)}" ${needsArgs?'data-ask="1"':''} title="${esc(a.description)}">${esc(a.name.replace(/_/g,' '))}${a.confirm?'<small>confirm</small>':''}</button>`;
+}
+async function press(el) {
+  const act = el.dataset.act; let args = el.dataset.args ? [el.dataset.args] : [];
+  const spec = actions().get(act);
+  if (el.dataset.ask && spec) {
+    const v = await ask(`${act.replace(/_/g,' ')}`, spec.args.map(a => `${a.name}${a.description?': '+a.description:''}`).join('\n'));
+    if (v === null) return; args = v.split(/\s+/).filter(Boolean);
+  }
+  el.classList.add('pressed'); setTimeout(() => el.classList.remove('pressed'), 120); buzz();
+  await send(act, args, spec?.confirm);
+}
+async function send(act, args, confirm=false, confirmed=false) {
+  led.className = 'led busy';
+  const body = {action:act, args, confirmed};
+  const {status, data} = await api(`/api/devices/${encodeURIComponent(state.device.id)}/do`, {method:'POST', body:JSON.stringify(body)});
+  if (status === 409 && data.needs_confirmation) {
+    led.className = 'led';
+    const ok = await confirmDlg(act, args);
+    if (ok) return send(act, args, true, true);
+    return;
+  }
+  if (data.ok) { showToast(data.message || 'done', 'ok'); if (data.data && Object.keys(data.data).length) applyStatus({ok:true, data:data.data}); else refreshStatus(); }
+  else { showToast((data.message || 'failed') + (data.hint ? ' — ' + data.hint : ''), 'err'); led.className = 'led'; }
+}
+async function refreshStatus() {
+  if (state.view !== 'remote' || !actions().has('status')) { led.className = 'led'; return; }
+  try { const {data} = await api(`/api/devices/${encodeURIComponent(state.device.id)}/status`); applyStatus(data); }
+  catch (e) { led.className = 'led'; }
+}
+function applyStatus(res) {
+  // a key press often returns partial state (volume only): keep what we knew about power/app
+  const s = {...((state.status && state.status.data) || {}), ...(res.data || {})};
+  state.status = {ok: res.ok, message: res.message, data: s}; const el = $('#status'); if (!el) return;
+  const power = s.power ?? s.on ?? s.state ?? s.reachable;
+  const isOn = power === true || power === 'on' || (typeof power === 'string' && /play|on|portal|running/i.test(power) && !/standby|off/i.test(power));
+  led.className = 'led ' + (power === undefined ? '' : isOn ? 'on' : 'standby');
+  const bits = [];
+  if (power !== undefined) bits.push(`<span>power <b>${esc(typeof power==='boolean' ? (power?'on':'off') : power)}</b></span>`);
+  if (s.tv_state) bits.push(`<span>screen <b>${esc(s.tv_state)}</b></span>`);
+  if (s.app) bits.push(`<span>app <b>${esc(s.app)}</b></span>`);
+  if (s.volume !== undefined && s.volume !== null) bits.push(`<span>volume <b>${esc(s.volume)}</b>${s.muted?' muted':''}</span>`);
+  if (s.player_state || s.media_state) bits.push(`<span>media <b>${esc(s.player_state || s.media_state)}</b></span>`);
+  if (s.battery !== undefined) bits.push(`<span>battery <b>${esc(s.battery)}%</b></span>`);
+  el.innerHTML = bits.join('') || `<span>${esc(res.message || '')}</span>`;
+  const slider = $('#vol'); if (slider && s.volume !== undefined) slider.value = s.volume;
+}
+
+// ---- dialogs -----------------------------------------------------------------------
+function confirmDlg(act, args) {
+  return new Promise(res => {
+    dlg.innerHTML = `<h2>Confirm ${esc(act)}</h2><p>This action is marked as needing confirmation.</p><code>${esc(state.device.id)} ${esc(act)} ${esc(args.join(' '))}</code><div class="dlg-actions"><button id="no">Cancel</button><button class="go danger" id="yes">Run ${esc(act)}</button></div>`;
+    dlg.showModal(); $('#no').onclick = () => { dlg.close(); res(false); }; $('#yes').onclick = () => { dlg.close(); res(true); };
+  });
+}
+function ask(title, hint) {
+  return new Promise(res => {
+    dlg.innerHTML = `<h2>${esc(title)}</h2><p style="white-space:pre-line">${esc(hint)}</p><input id="val" autocomplete="off" autocapitalize="off"><div class="dlg-actions"><button id="no">Cancel</button><button class="go" id="yes">Send</button></div>`;
+    dlg.showModal(); const inp = $('#val'); inp.focus();
+    $('#no').onclick = () => { dlg.close(); res(null); }; $('#yes').onclick = () => { dlg.close(); res(inp.value); };
+    inp.onkeydown = e => { if (e.key === 'Enter') $('#yes').click(); };
+  });
+}
+
+loadDevices().catch(() => { main.innerHTML = `<div class="empty"><b>Cannot reach the remote server</b>Is <code>rce serve</code> running on the PC, and is the phone on the same Wi-Fi?</div>`; led.className='led'; });
+})();
+</script>
+</body>
+</html>

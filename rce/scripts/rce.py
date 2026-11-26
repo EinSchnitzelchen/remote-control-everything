@@ -10,6 +10,7 @@
     rce login <adapter>                     # interactive; run it in YOUR terminal, never via Claude
     rce do <device> <action> [args ...] [--adapter X] [--yes]
     rce rename <device> <name> | rce forget <device> | rce doctor
+    rce serve [--background] [--install|--uninstall|--url|--stop]   # phone web remote
 
 Output is JSON whenever stdout is not a terminal (that is what Claude reads); add --json to force it.
 Runs inside its own virtualenv (scripts/.venv), created automatically on first use.
@@ -113,38 +114,10 @@ def cmd_show(args) -> int:
 
 
 def cmd_capabilities(args) -> int:
-    from rce.adapters import AdapterNotFound, load
+    from rce import api
     inv = Inventory()
     dev = _resolve(inv, args.device)
-    report = {"device": dev.id, "name": dev.name, "class": dev.device_class, "label": dev.label,
-              "controllable": dev.controllable, "note": dev.note, "adapters": []}
-    for name in dev.adapters:
-        entry: dict = {"adapter": name}
-        try:
-            cls = load(name)
-        except AdapterNotFound:
-            entry.update(available=False, reason="adapter not implemented in this build")
-            report["adapters"].append(entry)
-            continue
-        except Exception as exc:
-            entry.update(available=False, reason=f"adapter failed to import: {type(exc).__name__}: {exc}")
-            report["adapters"].append(entry)
-            continue
-        inst = cls(dev, inv)
-        missing = cls.dependency_missing()
-        entry.update(
-            label=cls.label, available=missing is None, needs_pairing=cls.needs_pairing,
-            needs_login=cls.needs_login, paired=inst.is_paired() if missing is None else None,
-            actions=[a.to_dict() for a in inst.capabilities()])
-        if missing:
-            entry.update(missing_package=missing, install=f"rce setup {cls.extra or name}")
-        elif cls.needs_pairing and not inst.is_paired():
-            entry["next_step"] = f"rce pair {dev.id} --adapter {name}"
-        elif cls.needs_login:
-            entry["logged_in"] = inst.is_logged_in()
-            if not entry["logged_in"]:
-                entry["next_step"] = f"rce login {name}   (user runs this in their own terminal)"
-        report["adapters"].append(entry)
+    report = api.capabilities(dev, inv)
     if JSON_MODE or not sys.stdout.isatty():
         emit_json(report)
     else:
@@ -275,60 +248,56 @@ def cmd_login(args) -> int:
 
 
 def cmd_do(args) -> int:
-    from rce.adapters import AdapterNotFound, load
-    from rce.adapters.base import MissingDependency
+    from rce import api
     inv = Inventory()
     dev = _resolve(inv, args.device)
-    candidates = [args.adapter] if args.adapter else dev.adapters
-    chosen = None
-    fallback = None          # an adapter that could do it but is not paired / logged in yet
-    problems = []
-    for name in candidates:
-        try:
-            cls = load(name)
-        except AdapterNotFound:
-            problems.append(f"{name}: not implemented")
-            continue
-        inst = cls(dev, inv)
-        if inst.action(args.action) is None:
-            continue
-        missing = cls.dependency_missing()
-        if missing:
-            problems.append(f"{name}: needs package {missing} (rce setup {cls.extra or name})")
-            continue
-        ready = inst.is_paired() and inst.is_logged_in()
-        if not ready and not args.adapter:
-            if fallback is None:
-                fallback = inst
-            problems.append(f"{name}: needs {'pairing' if cls.needs_pairing else 'login'} first")
-            continue
-        chosen = inst
-        break
-    if chosen is None and fallback is not None:
-        chosen = fallback
-    if chosen is None:
-        out({"ok": False, "message": f"no adapter of {dev.id} can do '{args.action}'", "problems": problems,
-             "hint": f"rce capabilities {dev.id}"}, f"No adapter can do '{args.action}'. " + "; ".join(problems))
-        return 3
-    act = chosen.action(args.action)
-    if act.confirm and not args.yes:
-        out({"ok": False, "message": f"'{args.action}' needs explicit confirmation", "adapter": chosen.name,
-             "hint": "ask the user, then rerun with --yes"},
-            f"'{args.action}' is a confirm-first action. Re-run with --yes once the user agreed.")
-        return 6
-    try:
-        res = asyncio.run(chosen.do(args.action, args.args))
-    except MissingDependency as exc:
-        res_dict = {"ok": False, "message": str(exc), "hint": f"rce setup {exc.extra}"}
-        out(res_dict, res_dict["message"])
-        return 4
-    except Exception as exc:
-        res_dict = {"ok": False, "message": f"{type(exc).__name__}: {exc}", "adapter": chosen.name}
-        out(res_dict, res_dict["message"])
-        return 1
-    payload = {**res.to_dict(), "adapter": chosen.name, "device": dev.id, "action": args.action}
-    out(payload, res.message + (f"  ({res.hint})" if res.hint and not res.ok else ""))
-    return 0 if res.ok else 1
+    payload, code = api.run_action(dev, inv, args.action, args.args, args.adapter, confirmed=args.yes)
+    if code == 6:
+        out(payload, f"'{args.action}' is a confirm-first action. Re-run with --yes once the user agreed.")
+    elif code == 3:
+        out(payload, f"No adapter can do '{args.action}'. " + "; ".join(payload.get("problems", [])))
+    else:
+        out(payload, payload.get("message", "") + (f"  ({payload['hint']})" if payload.get("hint") and not payload.get("ok") else ""))
+    return code
+
+
+def cmd_serve(args) -> int:
+    from rce import serve
+    cfg = serve.load_config()
+    if args.install:
+        res = serve.install_autostart()
+        res["urls"] = serve.remote_urls(cfg)
+        out(res, f"Autostart installed: {res.get('installed')}\nOpen on your phone: " + "\n  ".join(res["urls"]) +
+            (f"\n{res.get('note')}" if res.get("note") else ""))
+        return 0 if res.get("ok") else 1
+    if args.uninstall:
+        res = serve.uninstall_autostart()
+        out(res, f"Autostart removed: {res.get('removed') or 'nothing to remove'}")
+        return 0
+    if args.url:
+        running = serve.is_running(cfg)
+        res = {"running": running, "urls": serve.remote_urls(cfg), "port": cfg["port"]}
+        out(res, ("running" if running else "not running") + "\n" + "\n".join(res["urls"]))
+        return 0
+    if args.stop:
+        ok = serve.stop_running(cfg)
+        out({"ok": ok}, "stopped" if ok else "no server was running")
+        return 0 if ok else 1
+    if args.background:
+        if serve.is_running(cfg):
+            out({"ok": True, "message": "already running", "urls": serve.remote_urls(cfg)}, "already running")
+            return 0
+        started = serve._spawn_detached([str(serve._venv_pythonw()), str(serve._rce_script()), "serve"] +
+                                        (["--port", str(args.port)] if args.port else []))
+        import time
+        for _ in range(20):
+            time.sleep(0.25)
+            if serve.is_running(cfg):
+                break
+        res = {"ok": serve.is_running(cfg), "started": started, "urls": serve.remote_urls(cfg)}
+        out(res, ("running in the background\n" if res["ok"] else "failed to start\n") + "\n".join(res["urls"]))
+        return 0 if res["ok"] else 1
+    return serve.run(port=args.port, host=args.host)
 
 
 def cmd_rename(args) -> int:
@@ -445,6 +414,16 @@ def build_parser() -> argparse.ArgumentParser:
     f.set_defaults(func=cmd_forget)
 
     sub.add_parser("doctor", help="environment check").set_defaults(func=cmd_doctor)
+
+    sv = sub.add_parser("serve", help="web remote for phones on the same network")
+    sv.add_argument("--port", type=int, help=f"listen port (default {8765})")
+    sv.add_argument("--host", help="bind address (default 0.0.0.0)")
+    sv.add_argument("--background", action="store_true", help="start detached and return")
+    sv.add_argument("--install", action="store_true", help="start at every logon (autostart)")
+    sv.add_argument("--uninstall", action="store_true", help="remove the autostart entry")
+    sv.add_argument("--url", action="store_true", help="print the phone URL and whether the server runs")
+    sv.add_argument("--stop", action="store_true", help="stop a running server")
+    sv.set_defaults(func=cmd_serve)
     for name, sp in sub.choices.items():     # accept --json after the subcommand as well
         if name != "_pair-worker":
             sp.add_argument("--json", action="store_true", dest="json", default=argparse.SUPPRESS)

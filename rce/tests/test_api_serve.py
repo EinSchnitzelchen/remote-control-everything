@@ -1,0 +1,150 @@
+"""The shared API layer and the phone web remote server, with a fake adapter."""
+from __future__ import annotations
+
+import http.client
+import json
+import threading
+
+import pytest
+
+from rce import api
+from rce.adapters import REGISTRY
+from rce.adapters.base import Action, Arg, BaseAdapter, Result
+
+
+class FakeTv(BaseAdapter):
+    name = "faketv"
+    label = "Fake TV"
+    calls: list[tuple[str, list[str]]] = []
+
+    def capabilities(self):
+        return [Action("status", "state"), Action("power", "toggle"), Action("volume", "set", [Arg("level")]),
+                Action("shutdown", "danger", confirm=True)]
+
+    async def status(self):
+        return Result(True, "ok", {"power": "on", "volume": 12})
+
+    async def do(self, action, args):
+        FakeTv.calls.append((action, list(args)))
+        if action == "volume":
+            return Result(True, "volume set", {"volume": int(args[0])})
+        return Result(True, f"{action} done", {"power": "on"})
+
+
+@pytest.fixture
+def fake_registry(monkeypatch):
+    import sys
+    import types
+    mod = types.ModuleType("rce.adapters.faketv")
+    mod.Adapter = FakeTv
+    monkeypatch.setitem(sys.modules, "rce.adapters.faketv", mod)
+    monkeypatch.setitem(REGISTRY, "faketv", "rce.adapters.faketv")
+    FakeTv.calls = []
+
+
+@pytest.fixture
+def tv(inventory, make_device, fake_registry):
+    dev = make_device(id="tv", name="Living room TV", device_class="vestel_tv", label="Vestel TV",
+                      adapter="faketv", adapters=["faketv"], controllable="yes")
+    inventory.merge(dev)
+    inventory.mark_seen(["tv"])
+    inventory.save()
+    return dev
+
+
+def test_list_devices_sorts_controllable_first(inventory, make_device, fake_registry):
+    inventory.merge(make_device(id="printer", name="Printer", mac="aa:aa:aa:aa:aa:10", ip="10.0.0.10",
+                                device_class="printer", label="Printer", controllable="no"))
+    inventory.merge(make_device(id="tv", name="TV", mac="aa:aa:aa:aa:aa:11", ip="10.0.0.11", device_class="vestel_tv",
+                                label="TV", adapter="faketv", adapters=["faketv"], controllable="yes"))
+    inventory.mark_seen(["printer", "tv"])
+    devices = api.list_devices(inventory)
+    assert [d["id"] for d in devices] == ["tv", "printer"]
+    assert devices[0]["kind"] == "tv"
+
+
+def test_capabilities_marks_ready(inventory, tv):
+    report = api.capabilities(tv, inventory)
+    assert report["adapters"][0]["ready"] is True
+    assert {a["name"] for a in report["adapters"][0]["actions"]} == {"status", "power", "volume", "shutdown"}
+
+
+def test_run_action_and_confirmation(inventory, tv):
+    payload, code = api.run_action(tv, inventory, "volume", ["30"])
+    assert code == 0 and payload["ok"] and payload["data"]["volume"] == 30
+    payload, code = api.run_action(tv, inventory, "shutdown", [])
+    assert code == 6 and payload["needs_confirmation"]
+    assert FakeTv.calls == [("volume", ["30"])]
+    payload, code = api.run_action(tv, inventory, "shutdown", [], confirmed=True)
+    assert code == 0 and FakeTv.calls[-1] == ("shutdown", [])
+    payload, code = api.run_action(tv, inventory, "fly", [])
+    assert code == 3
+
+
+@pytest.fixture
+def server(inventory, tv, monkeypatch):
+    from rce import serve
+    cfg = {"token": "secret-token", "port": 0, "host": "127.0.0.1"}
+    httpd = serve.make_server(cfg)
+    port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    yield port
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def _req(port, method, path, body=None, token="secret-token"):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["X-RCE-Token"] = token
+    conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+    r = conn.getresponse()
+    raw = r.read()
+    try:
+        return r.status, json.loads(raw)
+    except Exception:
+        return r.status, raw
+
+
+def test_serve_requires_token(server):
+    status, data = _req(server, "GET", "/api/devices", token=None)
+    assert status == 401
+    status, data = _req(server, "GET", "/api/health", token=None)
+    assert status == 200 and data["ok"]
+
+
+def test_serve_page_and_devices(server):
+    status, raw = _req(server, "GET", "/", token=None)
+    assert status == 200 and b"<title>rce remote</title>" in raw
+    status, data = _req(server, "GET", "/api/devices")
+    assert status == 200 and data["devices"][0]["id"] == "tv"
+    status, data = _req(server, "GET", "/api/devices/tv/capabilities")
+    assert status == 200 and data["adapters"][0]["adapter"] == "faketv"
+
+
+def test_serve_do_and_confirm_flow(server):
+    status, data = _req(server, "POST", "/api/devices/tv/do", {"action": "volume", "args": [7]})
+    assert status == 200 and data["ok"] and data["data"]["volume"] == 7
+    status, data = _req(server, "POST", "/api/devices/tv/do", {"action": "shutdown"})
+    assert status == 409 and data["needs_confirmation"]
+    status, data = _req(server, "POST", "/api/devices/tv/do", {"action": "shutdown", "confirmed": True})
+    assert status == 200 and data["ok"]
+    status, data = _req(server, "POST", "/api/devices/nope/do", {"action": "power"})
+    assert status == 404
+    status, data = _req(server, "GET", "/api/devices/tv/status")
+    assert status == 200 and data["data"]["power"] == "on"
+
+
+def test_autostart_paths_are_user_level(monkeypatch, tmp_path):
+    from rce import serve
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setattr(serve.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(serve, "_spawn_detached", lambda cmd: True)
+    res = serve.install_autostart()
+    target = tmp_path / "Microsoft/Windows/Start Menu/Programs/Startup/rce-remote.vbs"
+    assert res["ok"] and target.exists()
+    assert "serve" in target.read_text(encoding="utf-8")
+    res = serve.uninstall_autostart()
+    assert res["ok"] and not target.exists()

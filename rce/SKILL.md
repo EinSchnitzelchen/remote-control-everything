@@ -106,6 +106,31 @@ Power-on is special: devices in deep standby cannot be reached over the network.
 falls back to Wake-on-LAN; if nothing happens, tell the user which setting to enable (the
 `hint` says so). Casting to a Chromecast-TV also wakes most TVs via HDMI-CEC.
 
+## Phone remote (`rce serve`)
+
+When the user wants to control devices from their phone, a tablet or any browser, set up the
+built-in web remote instead of relaying every key press through chat:
+
+```
+python scripts/rce.py serve --background     # start now, prints http://<pc-ip>:8765/?token=...
+python scripts/rce.py serve --install        # also start at every logon (user-level autostart, no admin)
+python scripts/rce.py serve --url            # print the link again / check whether it runs
+python scripts/rce.py serve --stop | --uninstall
+```
+
+Give the user the printed link to open on the phone (same Wi-Fi) and suggest "Add to Home
+Screen". The link carries the access token once; the page remembers it. The page shows every
+controllable device from the last scan and builds a remote from its capabilities: TVs get a
+classic layout (power, volume, d-pad, apps), other devices a button grid. Confirm-first actions
+ask on the phone. It uses the same adapters, inventory and pairing state as the CLI, so pair
+and login steps still happen through you or the user's terminal.
+
+Limits to tell the user: the PC must be awake and on the same network as the devices; the
+first start may trigger a Windows Firewall prompt for Python (allow on private networks); the
+link is only valid inside the home network. Waking the PC from a phone or reaching the remote
+from outside needs the router-based setup described in `references/protocols.md` under
+"Phone remote and remote access" (not built yet).
+
 ## Unknown or uncontrollable devices
 
 When `controllable` is `no`, the JSON `note` explains why (cloud-only, phone, printer, protocol
