@@ -44,6 +44,22 @@ That is all. The first `python scripts/rce.py discover` creates a private virtua
 `scripts/.venv` and installs the core packages; adapter packages are installed on demand with
 `rce setup <adapter>`. In Claude Code type `/rce` or just ask about your devices.
 
+## Phone remote
+
+```
+python scripts/rce.py serve --install
+```
+
+starts a small web server on the PC (and at every logon) and prints a link like
+`http://192.168.178.60:8765/?token=...`. Open it on your phone in the same Wi-Fi and add it to
+the home screen: every controllable device gets a remote built from its capabilities, TVs with a
+classic layout. Same adapters, same pairing state as Claude and the CLI; nothing leaves your
+network. `rce serve --url` prints the link again, `--stop` and `--uninstall` undo it.
+
+The PC has to be awake. Waking it from the phone and reaching the remote from outside the home
+network are planned as a second stage on top of a FRITZ!Box (port share with auto wake, set up
+through TR-064).
+
 ## Using it without Claude
 
 The CLI stands on its own:
