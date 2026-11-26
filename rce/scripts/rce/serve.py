@@ -142,7 +142,10 @@ class RemoteHandler(BaseHTTPRequestHandler):
             return
         inv = Inventory()
         if parts == ["api", "devices"]:
-            self._send(200, {"devices": api.list_devices(inv), "last_scan": inv.meta.get("last_scan"),
+            live = (query.get("live") or ["1"])[0] != "0"
+            with self.lock:
+                devices = api.list_devices(inv, live=live)
+            self._send(200, {"devices": devices, "last_scan": inv.meta.get("last_scan"),
                              "network": inv.meta.get("network")})
             return
         if len(parts) == 4 and parts[1] == "devices":

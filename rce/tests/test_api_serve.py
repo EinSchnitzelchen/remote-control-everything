@@ -74,6 +74,21 @@ def test_list_devices_keeps_offline_devices(inventory, make_device, fake_registr
     assert devices[1]["alive"] is False
 
 
+def test_list_devices_live_ping_updates_alive(inventory, make_device, fake_registry, monkeypatch):
+    import rce.discovery.ping_sweep as ps
+
+    async def fake_ping(ip, sem, timeout_ms):
+        return ip.endswith(".12")
+    monkeypatch.setattr(ps, "_ping", fake_ping)
+    inventory.merge(make_device(id="tv", name="TV", mac="aa:aa:aa:aa:aa:11", ip="10.0.0.11", device_class="vestel_tv",
+                                label="TV", adapter="faketv", adapters=["faketv"], controllable="yes", alive=True))
+    inventory.merge(make_device(id="lamp", name="Lamp", mac="aa:aa:aa:aa:aa:12", ip="10.0.0.12", device_class="shelly",
+                                label="Shelly", adapter="faketv", adapters=["faketv"], controllable="yes", alive=False))
+    inventory.mark_seen(["tv", "lamp"])
+    devices = {d["id"]: d for d in api.list_devices(inventory, live=True)}
+    assert devices["tv"]["alive"] is False and devices["lamp"]["alive"] is True
+
+
 def test_capabilities_marks_ready(inventory, tv):
     report = api.capabilities(tv, inventory)
     assert report["adapters"][0]["ready"] is True

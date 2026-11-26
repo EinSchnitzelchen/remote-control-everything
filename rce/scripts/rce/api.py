@@ -32,9 +32,27 @@ def device_summary(dev: Device) -> dict[str, Any]:
     }
 
 
-def list_devices(inv: Inventory) -> list[dict[str, Any]]:
+def refresh_alive(inv: Inventory, devices: list[Device], timeout_ms: int = 700) -> None:
+    """Ping every device in parallel and update `alive` (a scan is 15 s; this is under 1 s)."""
+    from .discovery.ping_sweep import _ping
+
+    async def _run():
+        sem = asyncio.Semaphore(64)
+        results = await asyncio.gather(*(_ping(d.ip, sem, timeout_ms) for d in devices), return_exceptions=True)
+        for dev, ok in zip(devices, results):
+            dev.alive = ok is True
+    try:
+        asyncio.run(_run())
+        inv.save()
+    except Exception:
+        pass
+
+
+def list_devices(inv: Inventory, live: bool = False) -> list[dict[str, Any]]:
     order = inv.meta.get("last_order") or list(inv.devices)
     devices = [inv.devices[i] for i in order if i in inv.devices]
+    if live and devices:
+        refresh_alive(inv, devices)
     rank = {"yes": 0, "pairing": 1, "login": 2, "no": 3}
     devices.sort(key=lambda d: (rank.get(d.controllable, 9), not d.alive, d.name.lower()))
     return [device_summary(d) for d in devices]
