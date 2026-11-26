@@ -1,0 +1,11 @@
+# no-deps
+# pyps4-2ndscreen (PS4 Second Screen / DDP protocol, also talks to PS5 for wake and status)
+# itself only needs aiohttp, click, construct and pycryptodomex. The alternative `playdirector`
+# depends on `netifaces`, which has no Windows wheels, so we stay with pyps4-2ndscreen and list
+# its dependencies by hand. `windows-curses` is only used by its interactive curses CLI, which
+# rce does not use, so it is left out.
+pyps4-2ndscreen>=1.3
+aiohttp>=3.9
+click>=8
+construct>=2.10
+pycryptodomex>=3.19

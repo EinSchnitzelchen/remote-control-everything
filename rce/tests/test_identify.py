@@ -1,0 +1,96 @@
+"""Identification rules against evidence shapes we saw on a real home network."""
+from rce.identify import identify
+from rce.models import Host
+
+
+def test_magentatv_is_android_tv_with_cast():
+    h = Host(ip="192.168.178.23", mac="a8:71:16:98:fd:8a", hostnames=["tv"], alive=True)
+    h.add("mdns", "service_type", "_androidtvremote2._tcp.local.", instance="tv", port=6466, props={})
+    h.add("mdns", "service_type", "_googlecast._tcp.local.", instance="magentatv-one-8a99", port=8009, props={})
+    h.add("ssdp", "manufacturer", "SkyworthDigital")
+    h.add("ssdp", "modelName", "MagentaTV ONE")
+    h.add("port", "open_port", "6466")
+    h.add("port", "open_port", "8009")
+    ident = identify(h)
+    assert ident.device_class == "android_tv"
+    assert ident.adapters[0] == "androidtv_remote"
+    assert "cast" in ident.adapters
+    assert ident.needs_pairing
+
+
+def test_sony_bravia_beats_generic_dlna():
+    h = Host(ip="192.168.178.26", mac="b0:68:e6:d6:ab:bf", hostnames=["TV"], alive=True)
+    h.add("ssdp", "st", "urn:schemas-upnp-org:device:MediaRenderer:1")
+    h.add("ssdp", "deviceType", "urn:schemas-upnp-org:device:MediaRenderer:1")
+    h.add("ssdp", "manufacturer", "Sony")
+    h.add("ssdp", "modelName", "BRAVIA 4K GB ATV3")
+    h.add("mdns", "service_type", "_androidtvremote2._tcp.local.", instance="tv (2)", port=6466, props={})
+    h.add("mdns", "service_type", "_googlecast._tcp.local.", instance="bravia", port=8009, props={})
+    ident = identify(h)
+    assert ident.device_class == "sony_tv"
+    assert "androidtv_remote" in ident.adapters and "cast" in ident.adapters
+
+
+def test_echo_show_is_amazon_echo_not_matter():
+    h = Host(ip="192.168.178.116", mac="a8:e6:21:c5:ff:c1", hostnames=["Android-2.local"], alive=True,
+             vendor="Amazon Technologies")
+    h.add("mdns", "service_type", "_matter._tcp.local.", instance="A57C7795CD3584C3-0468", port=5540, props={})
+    h.add("port", "open_port", "55443")
+    h.add("port", "open_port", "8009")
+    ident = identify(h)
+    assert ident.device_class == "amazon_echo"
+    assert "cast" not in ident.adapters      # port-only evidence must not add adapters
+
+
+def test_fritzbox_gateway():
+    h = Host(ip="192.168.178.1", mac="04:b4:fe:d9:60:50", hostnames=["fritz.box"], alive=True, is_gateway=True,
+             vendor="AVM Audiovisuelles Marketing und Computersysteme")
+    h.add("ssdp", "st", "urn:schemas-upnp-org:device:fritzbox:1")
+    h.add("port", "open_port", "49000")
+    ident = identify(h)
+    assert ident.device_class == "router"
+    assert "fritz" in ident.adapters
+
+
+def test_unknown_alive_host():
+    h = Host(ip="192.168.178.51", mac="d0:27:00:13:0e:3e", alive=True)
+    ident = identify(h)
+    assert ident.device_class == "unknown"
+    assert ident.adapters == []
+    assert ident.note
+
+
+def test_printer_from_mdns():
+    h = Host(ip="192.168.178.118", mac="f8:25:51:4d:d3:1b", hostnames=["EPSON4DD31B.local"], alive=True,
+             vendor="Seiko Epson")
+    h.add("mdns", "service_type", "_printer._tcp.local.", instance="EPSON XP-2200", port=515, props={})
+    h.add("mdns", "service_type", "_pdl-datastream._tcp.local.", instance="EPSON XP-2200", port=9100, props={})
+    ident = identify(h)
+    assert ident.device_class == "printer"
+    assert ident.adapters == []
+
+
+def test_telefunken_is_vestel_tv():
+    """Real evidence from a Telefunken TV: Vestel OUI, ACCESS DLNA stack on 2870, SmartCenter on 56789."""
+    h = Host(ip="192.168.178.184", mac="70:54:b4:3a:c0:89", hostnames=["TELEFUNKEN TV"], alive=True,
+             vendor="Vestel Elektronik San ve Tic. A.S.")
+    h.add("ssdp", "st", "urn:schemas-upnp-org:device:MediaRenderer:1")
+    h.add("ssdp", "deviceType", "urn:schemas-upnp-org:device:MediaRenderer:1")
+    h.add("ssdp", "manufacturer", "ACCESS CO., LTD.")
+    h.add("ssdp", "friendlyName", "TELEFUNKEN TV", location="http://192.168.178.184:2870/dmr.xml")
+    h.add("port", "open_port", "56789")
+    h.add("port", "open_port", "56790")
+    h.add("port", "open_port", "2870")
+    ident = identify(h)
+    assert ident.device_class == "vestel_tv"
+    assert ident.adapters[0] == "vestel"
+    assert "dlna" in ident.adapters and "wol" in ident.adapters
+
+
+def test_shelly_from_mdns_instance_name():
+    h = Host(ip="10.0.0.9", mac="34:94:54:aa:bb:cc", alive=True)
+    h.add("mdns", "service_type", "_shelly._tcp.local.", instance="shellyplus1-aabbcc", port=80, props={"gen": "2"})
+    ident = identify(h)
+    assert ident.device_class == "shelly"
+    assert ident.adapters == ["shelly"]
+    assert ident.needs_pairing is False

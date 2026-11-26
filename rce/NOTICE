@@ -1,0 +1,13 @@
+rce - Remote Control Everything
+
+The files scripts/rce/fingerprints/ha_zeroconf.json, ha_ssdp.json and ha_homekit.json are
+derived from Home Assistant Core (https://github.com/home-assistant/core),
+homeassistant/generated/zeroconf.py and homeassistant/generated/ssdp.py,
+Copyright Home Assistant contributors, licensed under the Apache License, Version 2.0
+(http://www.apache.org/licenses/LICENSE-2.0). They were converted to JSON without changing
+their content by scripts/tools_convert_ha_fingerprints.py.
+
+The Cast application id table in scripts/rce/adapters/cast.py follows the one used by
+Home Assistant's cast integration (Apache-2.0).
+
+Everything else in this repository is licensed under the MIT License (see LICENSE).

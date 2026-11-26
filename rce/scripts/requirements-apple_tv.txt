@@ -1,0 +1,4 @@
+pyatv>=0.16
+# pyatv needs pydantic 2. The archived xbox-smartglass-core pins pydantic 1, so installing this
+# extra leaves the Xbox adapter degraded (detection only) - documented in references/protocols.md.
+pydantic>=2

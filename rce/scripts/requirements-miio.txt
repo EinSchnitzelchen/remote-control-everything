@@ -1,0 +1,19 @@
+# no-deps
+# python-miio depends on `netifaces`, which has no Windows wheels for current Python versions;
+# netifaces2 is a drop-in (same import name). Dependencies listed by hand, installed without resolution.
+python-miio>=0.5.12
+netifaces2>=0.0.20
+android_backup
+appdirs
+attrs
+click>=8
+construct>=2.10
+croniter
+python-dateutil
+cryptography>=35
+defusedxml
+micloud
+pytz
+PyYAML
+tqdm
+zeroconf

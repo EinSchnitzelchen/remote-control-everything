@@ -1,0 +1,107 @@
+# rce - Remote Control Everything
+
+A [Claude Code](https://claude.com/claude-code) skill that turns Claude into a remote control
+for your own home network: it scans the LAN, works out what every device is, and drives the ones
+that offer a local API - TVs, streaming boxes, speakers, lights, plugs, robot vacuums, consoles,
+PCs and your router.
+
+```
+/rce                       ->  "I found 16 devices. Controllable now: MagentaTV ONE (Android TV),
+                                Sony Bravia, FRITZ!Box ... After pairing: ... Not controllable: ..."
+"turn the TV on and open Netflix"
+"make the living room lamp warm white at 40 %"
+"send the vacuum home"
+"wake my desktop and lock it"
+```
+
+## How it works
+
+1. **Discover** - ARP table, parallel ping sweep, mDNS/DNS-SD, SSDP/UPnP, optional FRITZ!Box
+   host list, TCP signature ports and an offline MAC-vendor database, all in ~15 s, no admin
+   rights, no Npcap/nmap.
+2. **Identify** - Home Assistant's discovery fingerprints (as data) plus our own rules give each
+   host a class, a confidence and the adapters that can drive it.
+3. **Control** - one adapter per protocol, all speaking the manufacturer's intended local API:
+   Google Cast, Android TV Remote v2, Samsung Tizen, LG webOS, Sony Bravia, Vestel SmartCenter
+   (Telefunken, Toshiba, JVC, Hitachi ...), Apple TV, Fire TV (ADB), Philips Hue, Shelly, Tasmota, ESPHome, TP-Link Kasa/Tapo, Sonos, Denon/Marantz, DLNA,
+   Roborock, Xiaomi miIO, iRobot Roomba, PlayStation, Xbox, Windows (WinRM), Linux/macOS (SSH),
+   FRITZ!Box (TR-064) and Wake-on-LAN.
+4. **Remember** - paired devices and tokens live in `~/.rce/` so the next session controls
+   them instantly. Passwords go to the OS credential store, never to disk.
+
+See `references/protocols.md` for every class, what is needed once (PIN, button press, account
+login) and what it can do.
+
+## Install
+
+Requirements: Python 3.11+, Windows / macOS / Linux, same network as the devices.
+
+```powershell
+git clone https://github.com/<you>/rce "$env:USERPROFILE\.claude\skills\rce"
+```
+
+That is all. The first `python scripts/rce.py discover` creates a private virtualenv in
+`scripts/.venv` and installs the core packages; adapter packages are installed on demand with
+`rce setup <adapter>`. In Claude Code type `/rce` or just ask about your devices.
+
+## Using it without Claude
+
+The CLI stands on its own:
+
+```
+python scripts/rce.py discover            # table of devices
+python scripts/rce.py capabilities tv     # what can we do with device "tv"
+python scripts/rce.py pair tv             # start pairing; TV shows a code
+python scripts/rce.py pair tv --pin 123456
+python scripts/rce.py do tv launch netflix
+python scripts/rce.py do tv volume_down
+python scripts/rce.py login fritz         # interactive, asks for the router password
+python scripts/rce.py doctor
+```
+
+Add `--json` (or pipe the output) for machine-readable results.
+
+## Safety model
+
+- Scans only the subnet your machine is on. Use it on networks you own or administer.
+- Uses only the vendors' intended local APIs with their consent flows (PIN on screen, button
+  press, account login). No default-password guessing, no exploits, nothing that bypasses a
+  device's own pairing.
+- Codes shown on a device (TV PIN) may be relayed through Claude; passwords are entered only in
+  your own terminal via `rce login`, stored in the OS keyring (Windows Credential Manager,
+  macOS Keychain, Secret Service), never in chat or in `devices.json`.
+- Destructive actions (shutdown, reboot, remote shell commands) require `--yes`; the skill
+  instructs Claude to show the exact command and get your approval first.
+
+## Project layout
+
+```
+rce/
+├── SKILL.md                 what Claude reads
+├── scripts/
+│   ├── rce.py               CLI entry point (bootstraps the venv)
+│   ├── bootstrap.py         venv + requirements handling
+│   ├── requirements-*.txt   core + one file per adapter
+│   └── rce/
+│       ├── discovery/       arp_table, ping_sweep, mdns, ssdp, portprobe, fritz_tr064
+│       ├── fingerprints/    HA zeroconf/ssdp tables (JSON) + rce additions
+│       ├── adapters/        one module per protocol, common base
+│       ├── identify.py      evidence -> class / adapters
+│       ├── scan.py          orchestration
+│       ├── inventory.py     ~/.rce/devices.json
+│       ├── pairing.py       background pairing sessions
+│       └── secrets.py       OS keyring wrapper
+├── references/              protocols.md, fingerprints.md, adding-an-adapter.md
+├── tests/                   pytest, libraries mocked
+└── evals/                   skill test prompts (claude plugin eval format)
+```
+
+## Contributing
+
+`references/adding-an-adapter.md` explains the adapter contract and the test expectations.
+Run the tests with `scripts/.venv/Scripts/python.exe -m pytest tests` (after
+`python scripts/bootstrap.py dev`).
+
+## License
+
+MIT. Discovery fingerprint tables are derived from Home Assistant (Apache-2.0), see `NOTICE`.

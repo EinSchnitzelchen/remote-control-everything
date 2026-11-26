@@ -1,0 +1,1 @@
+samsungtvws[async,encrypted]>=2.6
