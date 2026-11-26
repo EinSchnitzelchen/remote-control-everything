@@ -194,8 +194,8 @@ function renderList() {
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function card(d, muted=false) {
-  const tag = d.controllable === 'yes' || d.paired ? '<span class="tag ok">ready</span>' : d.controllable === 'pairing' ? '<span class="tag warn">pair first</span>' : d.controllable === 'login' ? '<span class="tag warn">login first</span>' : `<span class="tag">${esc(d.class.replace(/_/g,' '))}</span>`;
-  const sub = [d.manufacturer, d.model, d.alive ? '' : 'offline'].filter(Boolean).join(' · ') || d.label;
+  const tag = !d.alive && !muted ? '<span class="tag warn">offline · wake</span>' : d.controllable === 'yes' || d.paired ? '<span class="tag ok">ready</span>' : d.controllable === 'pairing' ? '<span class="tag warn">pair first</span>' : d.controllable === 'login' ? '<span class="tag warn">login first</span>' : `<span class="tag">${esc(d.class.replace(/_/g,' '))}</span>`;
+  const sub = [d.manufacturer, d.model].filter(Boolean).join(' · ') || d.label;
   return `<button class="card ${muted?'muted':''}" ${muted?'':`data-id="${esc(d.id)}"`}><span class="glyph">${ICONS[d.kind]||ICONS.other}</span><span class="t"><b>${esc(d.name)}</b><span>${esc(sub)}</span></span>${tag}</button>`;
 }
 async function rescan() {

@@ -173,8 +173,8 @@ class RemoteHandler(BaseHTTPRequestHandler):
         if parts == ["api", "scan"]:
             from .scan import scan
             with self.lock:
-                devices, meta = scan(use_fritz=True, probe_ports=True)
-            self._send(200, {"devices": [api.device_summary(d) for d in devices], "meta": meta})
+                _, meta = scan(use_fritz=True, probe_ports=True)
+            self._send(200, {"devices": api.list_devices(Inventory()), "meta": meta})
             return
         if len(parts) == 4 and parts[1] == "devices" and parts[3] == "do":
             inv = Inventory()

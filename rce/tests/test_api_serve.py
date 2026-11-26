@@ -63,6 +63,17 @@ def test_list_devices_sorts_controllable_first(inventory, make_device, fake_regi
     assert devices[0]["kind"] == "tv"
 
 
+def test_list_devices_keeps_offline_devices(inventory, make_device, fake_registry):
+    inventory.merge(make_device(id="tv", name="TV", mac="aa:aa:aa:aa:aa:11", ip="10.0.0.11", device_class="vestel_tv",
+                                label="TV", adapter="faketv", adapters=["faketv"], controllable="yes", alive=False))
+    inventory.merge(make_device(id="lamp", name="Lamp", mac="aa:aa:aa:aa:aa:12", ip="10.0.0.12", device_class="shelly",
+                                label="Shelly", adapter="faketv", adapters=["faketv"], controllable="yes", alive=True))
+    inventory.mark_seen(["lamp", "tv"])
+    devices = api.list_devices(inventory)
+    assert [d["id"] for d in devices] == ["lamp", "tv"]      # alive first, but the sleeping TV stays listed
+    assert devices[1]["alive"] is False
+
+
 def test_capabilities_marks_ready(inventory, tv):
     report = api.capabilities(tv, inventory)
     assert report["adapters"][0]["ready"] is True

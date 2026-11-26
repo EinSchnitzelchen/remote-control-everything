@@ -145,7 +145,17 @@ async def scan_async(cidr: str | None = None, budget: float = 6.0, use_fritz: bo
             continue
         dev = build_device(h, inv)
         devices.append(inv.merge(dev))
-    inv.mark_seen([d.id for d in devices])
+    # Devices we knew but did not hear from are asleep, not gone: keep them, marked offline,
+    # so the user can still wake them.
+    seen_ids = {d.id for d in devices}
+    offline: list[Device] = []
+    for dev in inv.devices.values():
+        if dev.id not in seen_ids:
+            dev.alive = False
+            offline.append(dev)
+    inv.mark_seen([d.id for d in devices] + [d.id for d in offline])
+    if include_offline:
+        devices.extend(offline)
     inv.meta["network"] = str(ctx.network)
     inv.save()
 
