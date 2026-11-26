@@ -268,7 +268,7 @@ def install_autostart() -> dict[str, Any]:
         target.write_text(
             'Set sh = CreateObject("WScript.Shell")\n'
             f'sh.Run """{py}"" ""{script}"" serve", 0, False\n', encoding="utf-8")
-        started = _spawn_detached([str(py), str(script), "serve"])
+        started = is_running(load_config()) or _spawn_detached([str(py), str(script), "serve"])
         return {"ok": True, "installed": str(target), "started_now": started,
                 "note": "Starts hidden at every Windows logon. Windows Firewall may ask once to allow Python; choose private networks."}
     if system == "Darwin":
