@@ -75,7 +75,7 @@ CLASSES: dict[str, ClassInfo] = {
     "tuya": ClassInfo("tuya", "Tuya / Smart Life device", (), note="Needs local key from Tuya cloud; not supported in v1."),
     "homeassistant": ClassInfo("home_assistant", "Home Assistant", (), note="Already a controller; use its API directly."),
     "vestel": ClassInfo("vestel_tv", "Vestel-based Smart TV (Telefunken, Toshiba, JVC, Hitachi, Finlux ...)", ("vestel", "dlna", "wol")),
-    "ewelink": ClassInfo("ewelink", "Sonoff / eWeLink device", (), note="eWeLink LAN mode needs the device key from the eWeLink app; not supported in v1."),
+    "ewelink": ClassInfo("ewelink", "Sonoff / eWeLink switch", ("ewelink",), needs_login=True),
     "amazon_device": ClassInfo("amazon_echo", "Amazon Echo", (), note="No local API; Alexa devices are cloud-controlled."),
     "fire_tv_mdns": ClassInfo("fire_tv", "Amazon Fire TV", ("androidtv_adb",), needs_pairing=True),
     "vizio": ClassInfo("vizio_tv", "Vizio SmartCast TV", (), note="Vizio SmartCast API; adapter planned."),

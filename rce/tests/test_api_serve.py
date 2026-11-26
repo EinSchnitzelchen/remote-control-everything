@@ -163,6 +163,36 @@ def test_serve_do_and_confirm_flow(server):
     assert status == 200 and data["data"]["power"] == "on"
 
 
+def test_login_form_and_submit_through_server(server, monkeypatch):
+    from rce.adapters import ewelink
+    monkeypatch.setitem(REGISTRY, "ewelink", "rce.adapters.ewelink")
+    seen = {}
+
+    def fake_login_with(cls, values):
+        seen.update(values)
+        return True, "stored keys for 1 device(s)"
+    monkeypatch.setattr(ewelink.Adapter, "login_with", classmethod(fake_login_with))
+    status, form = _req(server, "GET", "/api/login/ewelink")
+    assert status == 200 and [f["name"] for f in form["fields"]] == ["username", "password", "country"]
+    assert form["fields"][1]["secret"] is True
+    status, res = _req(server, "POST", "/api/login/ewelink", {"values": {"username": "a@b.c", "password": "pw", "country": "+49"}})
+    assert status == 200 and res["ok"] and seen["password"] == "pw"
+    status, res = _req(server, "GET", "/api/login/wol")
+    assert status == 404
+
+
+def test_pair_endpoints_through_server(server, monkeypatch):
+    from rce import api as api_mod
+    monkeypatch.setattr(api_mod, "pair_start", lambda dev, inv, adapter=None, force=False:
+                        {"ok": True, "state": "waiting_pin", "message": "code on screen"})
+    status, res = _req(server, "POST", "/api/devices/tv/pair", {})
+    assert status == 200 and res["state"] == "waiting_pin"
+    status, res = _req(server, "GET", "/api/devices/tv/pair")
+    assert status == 200 and res["state"] in ("none", "waiting_pin")
+    status, res = _req(server, "POST", "/api/devices/tv/pair", {"pin": "123456"})
+    assert status == 400 and "no pairing session" in res["message"]
+
+
 def test_autostart_paths_are_user_level(monkeypatch, tmp_path):
     from rce import serve
     monkeypatch.setenv("APPDATA", str(tmp_path))

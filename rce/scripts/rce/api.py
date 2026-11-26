@@ -145,6 +145,62 @@ def run_action(dev: Device, inv: Inventory, action: str, args: list[str], adapte
     return payload, 0 if res.ok else 1
 
 
+def login_form(adapter_name: str) -> dict[str, Any] | None:
+    """Fields the phone remote should render for `rce login <adapter>`; None when the adapter
+    only supports the terminal flow."""
+    try:
+        cls = load(adapter_name)
+    except Exception:
+        return None
+    if not getattr(cls, "login_fields", None):
+        return None
+    return {"adapter": adapter_name, "label": cls.label,
+            "fields": [{k: v for k, v in f.items() if k != "default"} | ({"default": f["default"]} if f.get("default") else {})
+                       for f in cls.login_fields]}
+
+
+def login_submit(adapter_name: str, values: dict[str, str]) -> dict[str, Any]:
+    try:
+        cls = load(adapter_name)
+    except AdapterNotFound:
+        return {"ok": False, "message": f"unknown adapter '{adapter_name}'"}
+    missing = cls.dependency_missing()
+    if missing:
+        return {"ok": False, "message": f"package '{missing}' missing", "hint": f"rce setup {cls.extra or adapter_name}"}
+    if not getattr(cls, "login_fields", None):
+        return {"ok": False, "message": "this adapter can only be set up from the PC's terminal",
+                "hint": f"rce login {adapter_name}"}
+    try:
+        ok, message = cls.login_with({k: str(v) for k, v in values.items()})
+    except Exception as exc:
+        return {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
+    return {"ok": ok, "message": message}
+
+
+def pair_start(dev: Device, inv: Inventory, adapter: str | None = None, force: bool = False) -> dict[str, Any]:
+    from . import pairing
+    chosen_name, cls = None, None
+    for name in ([adapter] if adapter else dev.adapters):
+        try:
+            c = load(name)
+        except AdapterNotFound:
+            continue
+        if c.needs_pairing or adapter:
+            chosen_name, cls = name, c
+            break
+    if cls is None:
+        return {"ok": True, "state": "none", "message": "no adapter of this device needs pairing"}
+    missing = cls.dependency_missing()
+    if missing:
+        return {"ok": False, "state": "error", "message": f"package '{missing}' missing", "hint": f"rce setup {cls.extra or chosen_name}"}
+    inst = cls(dev, inv)
+    if inst.is_paired() and not force:
+        return {"ok": True, "state": "done", "message": "already paired", "adapter": chosen_name}
+    if pairing.is_active(dev.id):
+        return {"ok": True, **(pairing.read_status(dev.id) or {})}
+    return {"ok": True, **pairing.spawn_worker(dev.id, chosen_name)}
+
+
 def status(dev: Device, inv: Inventory, adapter: str | None = None) -> dict[str, Any]:
     chosen, problems = choose_adapter(dev, inv, "status", adapter)
     if chosen is None:

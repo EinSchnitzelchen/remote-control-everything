@@ -29,6 +29,7 @@ REGISTRY: dict[str, str] = {
     "denon": "rce.adapters.denon",
     "dlna": "rce.adapters.dlna",
     "vestel": "rce.adapters.vestel",
+    "ewelink": "rce.adapters.ewelink",
     "roomba": "rce.adapters.roomba",
     "roborock": "rce.adapters.roborock",
     "miio": "rce.adapters.miio",

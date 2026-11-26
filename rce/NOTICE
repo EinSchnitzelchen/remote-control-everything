@@ -10,4 +10,10 @@ their content by scripts/tools_convert_ha_fingerprints.py.
 The Cast application id table in scripts/rce/adapters/cast.py follows the one used by
 Home Assistant's cast integration (Apache-2.0).
 
+scripts/rce/vendor/sonofflan_cloud.py is derived from AlexxIT/SonoffLAN
+(https://github.com/AlexxIT/SonoffLAN, custom_components/sonoff/core/ewelink/cloud.py),
+Copyright (c) Alexey Khit, MIT License: the eWeLink region table, API hosts, app id and the
+request signing function. The LAN protocol handling in scripts/rce/adapters/ewelink.py follows
+the same project's local.py.
+
 Everything else in this repository is licensed under the MIT License (see LICENSE).

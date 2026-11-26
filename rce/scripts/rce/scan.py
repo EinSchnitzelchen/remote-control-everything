@@ -81,8 +81,13 @@ def build_device(host: Host, inv: Inventory) -> Device:
         extra["ssdp_location"] = locations[0]
     mdns_props = {}
     for det, stype in zip(host.details("service_type"), host.values("service_type")):
-        if det.get("props"):
-            mdns_props[stype] = {k: v for k, v in det["props"].items() if len(v) < 120}
+        if det.get("props") or det.get("port"):
+            props = {k: v for k, v in (det.get("props") or {}).items() if len(v) < 400}
+            if det.get("port"):
+                props["_port"] = str(det["port"])
+            if det.get("instance"):
+                props["_instance"] = str(det["instance"])
+            mdns_props[stype] = props
     if mdns_props:
         extra["mdns"] = mdns_props
     return Device(

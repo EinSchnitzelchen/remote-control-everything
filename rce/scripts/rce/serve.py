@@ -148,12 +148,25 @@ class RemoteHandler(BaseHTTPRequestHandler):
             self._send(200, {"devices": devices, "last_scan": inv.meta.get("last_scan"),
                              "network": inv.meta.get("network")})
             return
+        if len(parts) == 3 and parts[1] == "login":
+            form = api.login_form(parts[2])
+            self._send(200 if form else 404, form or {"ok": False, "message": "no form for this adapter",
+                                                       "hint": f"rce login {parts[2]} on the PC"})
+            return
         if len(parts) == 4 and parts[1] == "devices":
             dev = self._device(inv, parts[2])
             if dev is None:
                 return
             if parts[3] == "capabilities":
-                self._send(200, api.capabilities(dev, inv))
+                report = api.capabilities(dev, inv)
+                for a in report["adapters"]:
+                    if a.get("needs_login") and a.get("logged_in") is False:
+                        a["login_form"] = api.login_form(a["adapter"]) is not None
+                self._send(200, report)
+                return
+            if parts[3] == "pair":
+                from . import pairing
+                self._send(200, pairing.read_status(dev.id) or {"state": "none", "message": "no pairing session"})
                 return
             if parts[3] == "status":
                 with self.lock:
@@ -178,6 +191,30 @@ class RemoteHandler(BaseHTTPRequestHandler):
             with self.lock:
                 _, meta = scan(use_fritz=True, probe_ports=True)
             self._send(200, {"devices": api.list_devices(Inventory()), "meta": meta})
+            return
+        if len(parts) == 3 and parts[1] == "login":
+            values = body.get("values") or {}
+            with self.lock:
+                res = api.login_submit(parts[2], values)
+            self._send(200 if res.get("ok") else 400, res)
+            return
+        if len(parts) == 4 and parts[1] == "devices" and parts[3] == "pair":
+            from . import pairing
+            inv = Inventory()
+            dev = self._device(inv, parts[2])
+            if dev is None:
+                return
+            if body.get("cancel"):
+                pairing.cancel(dev.id)
+                self._send(200, {"ok": True, "state": "cancelled"})
+                return
+            if body.get("pin"):
+                res = pairing.submit_pin(dev.id, str(body["pin"]))
+                self._send(200 if res.get("ok") else 400, res)
+                return
+            with self.lock:
+                res = api.pair_start(dev, inv, body.get("adapter"), force=bool(body.get("force")))
+            self._send(200 if res.get("ok") else 400, res)
             return
         if len(parts) == 4 and parts[1] == "devices" and parts[3] == "do":
             inv = Inventory()

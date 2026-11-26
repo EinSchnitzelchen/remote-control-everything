@@ -85,6 +85,14 @@ main{padding:0 var(--pad) 24px;max-width:560px;margin:0 auto}
 .grid .key.wide{grid-column:span 2}
 details{background:var(--surface);border-radius:var(--r);padding:10px 14px}
 summary{cursor:pointer;font-family:var(--display);font-weight:600;font-size:17px;color:var(--ink-dim)}
+/* setup */
+.setup-block{margin:0 0 14px}
+.setup-block .hint{color:var(--ink-dim);font-size:14px;line-height:1.45;margin:0 0 8px}
+.setup-block code{display:block;background:var(--bg);padding:10px;border-radius:8px;font-size:13px;word-break:break-all}
+.field{display:block;margin-bottom:10px}
+.field span{display:block;font:600 11px var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-dim);margin-bottom:4px}
+.field input,.pin{width:100%;padding:12px;border-radius:10px;border:1px solid var(--key-hi);background:var(--bg);color:var(--ink);font:inherit;margin-bottom:10px}
+.setup-block .key{text-transform:none;letter-spacing:0;font-size:16px}
 /* status + toast */
 .status{display:flex;gap:14px;flex-wrap:wrap;color:var(--ink-dim);font-size:13px;padding:0 4px}
 .status b{color:var(--ink);font-weight:500}
@@ -224,9 +232,23 @@ function actions() {
 }
 function renderRemote() {
   const acts = actions(), d = state.device;
-  const notReady = (state.caps?.adapters||[]).filter(a => a.next_step).map(a => a.next_step);
+  const setup = (state.caps?.adapters||[]).filter(a => a.next_step);
   let html = `<div class="remote"><div class="status" id="status"></div>`;
-  if (notReady.length) html += `<details open><summary>Needs a one-time step</summary><p style="color:var(--ink-dim);font-size:14px;line-height:1.5">Ask Claude, or run in a terminal on the PC:<br>${notReady.map(s=>`<code style="color:var(--ink)">${esc(s)}</code>`).join('<br>')}</p></details>`;
+  if (setup.length) {
+    html += `<details open><summary>One-time setup</summary><div id="setup" style="padding-top:8px">`;
+    for (const a of setup) {
+      if (a.needs_pairing && a.paired === false) {
+        html += `<div class="setup-block" data-pair="${esc(a.adapter)}"><p class="hint">${esc(a.label)} needs pairing with the device.</p><button class="key" data-pair-start="${esc(a.adapter)}" style="width:100%">Start pairing</button><div class="pair-ui hidden"><p class="hint pair-msg"></p><input class="pin" inputmode="numeric" placeholder="code shown on the device" autocomplete="one-time-code"><button class="key pin-send" style="width:100%">Send code</button></div></div>`;
+      } else if (a.needs_login && a.logged_in === false) {
+        html += a.login_form
+          ? `<div class="setup-block" data-login="${esc(a.adapter)}"><p class="hint">${esc(a.label)} needs a one-time login. Nothing but keys and tokens is stored on the PC.</p><div class="login-form"></div></div>`
+          : `<div class="setup-block"><p class="hint">${esc(a.label)}: run on the PC in a terminal:</p><code>${esc(a.next_step)}</code></div>`;
+      } else {
+        html += `<div class="setup-block"><code>${esc(a.next_step)}</code></div>`;
+      }
+    }
+    html += `</div></details>`;
+  }
   const has = n => acts.has(n);
   if (d.kind === 'tv' || d.kind === 'audio') {
     // row 1: power / input / mute
@@ -260,6 +282,47 @@ function renderRemote() {
   main.innerHTML = html;
   main.querySelectorAll('[data-act]').forEach(el => el.onclick = () => press(el));
   const slider = $('#vol'); if (slider) slider.onchange = () => send('volume', [slider.value]);
+  main.querySelectorAll('[data-login]').forEach(el => mountLogin(el));
+  main.querySelectorAll('[data-pair-start]').forEach(el => el.onclick = () => startPairing(el));
+}
+
+// ---- one-time setup from the phone ---------------------------------------------------------
+async function mountLogin(block) {
+  const adapter = block.dataset.login, box = block.querySelector('.login-form');
+  const {status, data} = await api(`/api/login/${encodeURIComponent(adapter)}`);
+  if (status !== 200) { box.innerHTML = `<code>${esc(data.hint || data.message)}</code>`; return; }
+  box.innerHTML = data.fields.map(f => `<label class="field"><span>${esc(f.label)}</span><input name="${esc(f.name)}" type="${f.secret?'password':'text'}" value="${esc(f.default||'')}" autocomplete="${f.secret?'current-password':'off'}" autocapitalize="off"></label>`).join('') +
+    `<button class="key login-send" style="width:100%">Log in</button>`;
+  box.querySelector('.login-send').onclick = async (ev) => {
+    const values = {}; box.querySelectorAll('input').forEach(i => values[i.name] = i.value);
+    ev.target.disabled = true; led.className = 'led busy'; showToast('Logging in…');
+    const {data: res} = await api(`/api/login/${encodeURIComponent(adapter)}`, {method:'POST', body: JSON.stringify({values})});
+    ev.target.disabled = false; led.className = 'led';
+    showToast(res.message || (res.ok ? 'done' : 'failed'), res.ok ? 'ok' : 'err');
+    if (res.ok) { box.querySelectorAll('input[type=password]').forEach(i => i.value = ''); setTimeout(() => openDevice(state.device.id), 800); }
+  };
+}
+async function startPairing(btn) {
+  const adapter = btn.dataset.pairStart, block = btn.closest('.setup-block'), ui = block.querySelector('.pair-ui'), msg = block.querySelector('.pair-msg');
+  btn.disabled = true; led.className = 'led busy';
+  const {data} = await api(`/api/devices/${encodeURIComponent(state.device.id)}/pair`, {method:'POST', body: JSON.stringify({adapter})});
+  btn.disabled = false;
+  ui.classList.remove('hidden'); msg.textContent = data.message || data.state;
+  if (data.state === 'done') { led.className = 'led'; showToast('Paired', 'ok'); setTimeout(() => openDevice(state.device.id), 800); return; }
+  const pinInput = block.querySelector('.pin'), sendBtn = block.querySelector('.pin-send');
+  if (data.state !== 'waiting_pin') { pinInput.classList.add('hidden'); sendBtn.classList.add('hidden'); } else { pinInput.focus(); }
+  sendBtn.onclick = async () => {
+    const {data: r} = await api(`/api/devices/${encodeURIComponent(state.device.id)}/pair`, {method:'POST', body: JSON.stringify({pin: pinInput.value.trim()})});
+    msg.textContent = r.message || r.state; showToast(r.message || r.state, r.ok ? 'ok' : 'err');
+    if (r.ok) setTimeout(() => openDevice(state.device.id), 800);
+  };
+  // poll until done / error (button-press and popup flows finish without a code)
+  const poll = setInterval(async () => {
+    if (state.view !== 'remote') { clearInterval(poll); return; }
+    const {data: s} = await api(`/api/devices/${encodeURIComponent(state.device.id)}/pair`);
+    msg.textContent = s.message || s.state;
+    if (['done','error','cancelled','none'].includes(s.state)) { clearInterval(poll); led.className = 'led'; showToast(s.message || s.state, s.state === 'done' ? 'ok' : 'err'); if (s.state === 'done') setTimeout(() => openDevice(state.device.id), 800); }
+  }, 2000);
 }
 function key(label, act, icon, cls='') {
   if (!act) return `<span></span>`;

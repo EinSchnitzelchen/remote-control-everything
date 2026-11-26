@@ -172,10 +172,30 @@ class BaseAdapter:
         except Exception:
             return False
 
-    # Adapters that need an account or device password implement:
-    #     @classmethod
-    #     def login(cls) -> bool:   # prompt, verify against the device/cloud, store_login(); never store passwords
-    #                               # that are not needed again (prefer tokens / local keys)
+    # Adapters that need an account or device password declare `login_fields` and implement
+    # `login_with(values)`; the default `login()` prompts for those fields on a terminal, and the
+    # phone remote renders them as a form. Store tokens / local keys, never passwords that are
+    # not needed again. Adapters may still override login() for fully custom flows.
+    login_fields: list[dict[str, Any]] = []     # [{"name", "label", "secret": bool, "default": str}]
+
+    @classmethod
+    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
+        raise NotImplementedError(f"{cls.name} has no non-interactive login")
+
+    @classmethod
+    def login(cls) -> bool:
+        if not cls.login_fields:
+            print(f"adapter '{cls.name}' has no login step")
+            return False
+        values = cls.prompt_credentials(
+            [(f["label"] + (f" (default {f['default']})" if f.get("default") else ""), bool(f.get("secret")))
+             for f in cls.login_fields])
+        by_name = {}
+        for f, (label, raw) in zip(cls.login_fields, values.items()):
+            by_name[f["name"]] = raw.strip() or f.get("default", "")
+        ok, message = cls.login_with(by_name)
+        print(message)
+        return ok
 
     # ---- contract ---------------------------------------------------------------------
     def capabilities(self) -> list[Action]:
