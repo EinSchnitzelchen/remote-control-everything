@@ -249,6 +249,8 @@ class Adapter(BaseAdapter):
             return res
 
         if action == "power":
+            if not await self._reachable():          # toggling an off TV means: wake it
+                return await self.do("on", [])
             return await self._post_key(KEYS["power"])
 
         if action == "channel":

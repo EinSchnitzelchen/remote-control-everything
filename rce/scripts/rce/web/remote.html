@@ -229,7 +229,7 @@ function renderRemote() {
   const has = n => acts.has(n);
   if (d.kind === 'tv' || d.kind === 'audio') {
     // row 1: power / input / mute
-    html += `<div class="row c3">` + key('power', has('power')?'power':has('on')?'on':null, ICONS.power, 'power') + key('input', has('input')?'input':has('source')?'source':null, ICONS.input) + key('mute', has('mute')?'mute':null, ICONS.mute) + `</div>`;
+    html += `<div class="row c3">` + key('power', (has('power')||has('on')||has('off'))?'power-smart':null, ICONS.power, 'power') + key('input', has('input')?'input':has('source')?'source':null, ICONS.input) + key('mute', has('mute')?'mute':null, ICONS.mute) + `</div>`;
     // row 2: rockers + dpad
     const vol = has('volume_up') || has('volume_down'), ch = has('channel_up') || has('channel_down');
     const dpad = has('ok') || has('up');
@@ -272,9 +272,23 @@ function genericKey(a) {
   const needsArgs = (a.args||[]).some(x => x.required);
   return `<button class="key ${a.confirm?'danger':''} ${a.name.length>14?'wide':''}" data-act="${esc(a.name)}" ${needsArgs?'data-ask="1"':''} title="${esc(a.description)}">${esc(a.name.replace(/_/g,' '))}${a.confirm?'<small>confirm</small>':''}</button>`;
 }
+function powerIsOn() {
+  const s = (state.status && state.status.data) || {};
+  const p = s.power ?? s.on ?? s.reachable;
+  if (p === undefined) return null;
+  if (typeof p === 'boolean') return p;
+  return !/standby|off|unknown/i.test(String(p));
+}
 async function press(el) {
-  const act = el.dataset.act; let args = el.dataset.args ? [el.dataset.args] : [];
-  const spec = actions().get(act);
+  let act = el.dataset.act; let args = el.dataset.args ? [el.dataset.args] : [];
+  const acts = actions();
+  if (act === 'power-smart') {
+    // An off TV cannot receive a toggle key; "on" knows how to wake it (network standby or Wake-on-LAN).
+    const on = powerIsOn();
+    act = on === false ? (acts.has('on') ? 'on' : 'power') : on === true ? (acts.has('off') ? 'off' : 'power') : (acts.has('power') ? 'power' : acts.has('on') ? 'on' : 'off');
+    if (act === 'on') { showToast('Waking up… a TV in deep standby needs 15-30 s'); setTimeout(refreshStatus, 20000); }
+  }
+  const spec = acts.get(act);
   if (el.dataset.ask && spec) {
     const v = await ask(`${act.replace(/_/g,' ')}`, spec.args.map(a => `${a.name}${a.description?': '+a.description:''}`).join('\n'));
     if (v === null) return; args = v.split(/\s+/).filter(Boolean);

@@ -21,15 +21,21 @@ class Adapter(BaseAdapter):
         self.require()
         from wakeonlan import send_magic_packet
         sent_to = []
+        # Devices differ in what they listen for: limited broadcast, subnet broadcast, or a packet
+        # sent straight to their last IP (some TVs); ports 9 and 7 are both common. Send them all.
+        targets: list[tuple[str, int]] = [("255.255.255.255", 9), ("255.255.255.255", 7)]
+        net = self.inventory.meta.get("network")
+        if net:
+            import ipaddress
+            bcast = str(ipaddress.ip_network(net).broadcast_address)
+            targets += [(bcast, 9), (bcast, 7)]
+        if self.device.ip:
+            targets += [(self.device.ip, 9), (self.device.ip, 7), (self.device.ip, 50)]
         try:
-            send_magic_packet(self.device.mac)                      # broadcast
-            sent_to.append("255.255.255.255:9")
-            net = self.inventory.meta.get("network")
-            if net:
-                import ipaddress
-                bcast = str(ipaddress.ip_network(net).broadcast_address)
-                send_magic_packet(self.device.mac, ip_address=bcast)   # subnet-directed
-                sent_to.append(f"{bcast}:9")
+            for _ in range(3):
+                for ip, port in targets:
+                    send_magic_packet(self.device.mac, ip_address=ip, port=port)
+            sent_to = [f"{ip}:{port}" for ip, port in targets]
         except Exception as exc:
             return Result(False, f"could not send magic packet: {exc}")
         return Result(True, f"magic packet sent to {self.device.mac}",
