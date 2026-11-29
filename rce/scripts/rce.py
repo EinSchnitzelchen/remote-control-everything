@@ -11,6 +11,10 @@
     rce do <device> <action> [args ...] [--adapter X] [--yes]
     rce rename <device> <name> | rce forget <device> | rce doctor [--deep]
     rce serve [--background] [--install|--uninstall|--url|--stop]   # phone web remote
+    rce diagnose <device>                   # at which layer does it fail, and what to do
+    rce report <device> [--note "..."]      # anonymised report for an issue
+    rce probe <device> ports|mdns|upnp|dial|http <port> [path]|upnp-call <svc> <Action> [k=v]
+    rce adapter scaffold <name> [--library pkg] [--port N] [--pairing] [--login]   # development
 
 Output is JSON whenever stdout is not a terminal (that is what Claude reads); add --json to force it.
 Runs inside its own virtualenv (scripts/.venv), created automatically on first use.
@@ -277,6 +281,89 @@ def cmd_do(args) -> int:
     return code
 
 
+def cmd_diagnose(args) -> int:
+    from rce import diagnose
+    inv = Inventory()
+    dev = _resolve(inv, args.device)
+    res = diagnose.diagnose(dev, inv, args.adapter)
+    lines = [f"{dev.name} ({dev.id}) via {res['adapter'] or 'no adapter'}"]
+    for s in res["stages"]:
+        mark = "ok  " if s["ok"] is True else "FAIL" if s["ok"] is False else "-   "
+        lines.append(f"  {mark} {s['stage']:<10} {s['detail']}")
+    lines.append(res["summary"])
+    if res["next_step"]:
+        lines.append(f"next: {res['next_step']}")
+    if res["maturity_note"]:
+        lines.append(f"note: {res['maturity_note']}")
+    out(res, "\n".join(lines))
+    return 0 if res["ok"] else 1
+
+
+def cmd_report(args) -> int:
+    from rce import diagnose, report
+    inv = Inventory()
+    dev = _resolve(inv, args.device)
+    res = report.write(dev, inv, diagnose.diagnose(dev, inv, args.adapter), args.note)
+    out({"ok": True, "path": res["path"], "markdown": res["markdown"],
+         "hint": "Show the user the text and where the file is; they decide whether to post it. "
+                 "It is anonymised (addresses, names, serials), but let them read it first."},
+        f"{res['markdown']}\nsaved to {res['path']}")
+    return 0
+
+
+def cmd_probe(args) -> int:
+    from rce import probe
+    inv = Inventory()
+    dev = _resolve(inv, args.device)
+    what, rest = args.what, args.args
+    if what == "ports":
+        res = asyncio.run(probe.ports(dev))
+    elif what == "mdns":
+        res = asyncio.run(probe.mdns(dev))
+    elif what == "upnp":
+        res = asyncio.run(probe.upnp(dev))
+    elif what == "dial":
+        res = asyncio.run(probe.dial(dev))
+    elif what == "http":
+        if len(rest) < 1 or not rest[0].isdigit():
+            res = {"ok": False, "message": "usage: rce probe <device> http <port> [path]"}
+        else:
+            res = asyncio.run(probe.http(dev, int(rest[0]), rest[1] if len(rest) > 1 else "/"))
+    elif what == "upnp-call":
+        if len(rest) < 2:
+            res = {"ok": False, "message": "usage: rce probe <device> upnp-call <service> <Action> [Name=value ...]"}
+        else:
+            service, action, params = rest[0], rest[1], dict(p.split("=", 1) for p in rest[2:] if "=" in p)
+            if probe.needs_confirmation(action) and not args.yes:
+                res = {"ok": False, "needs_confirmation": True,
+                       "message": f"'{action}' changes the device's state and needs explicit confirmation",
+                       "hint": "show the user the exact call, then rerun with --yes"}
+                out(res, res["message"])
+                return 6
+            res = asyncio.run(probe.upnp_call(dev, service, action, params))
+    else:
+        res = {"ok": False, "message": f"unknown probe '{what}'", "hint": "ports, mdns, upnp, upnp-call, dial, http"}
+    out({**res, "device": dev.id, "probe": what},
+        res.get("message", "") + (f"\n{json.dumps(res.get('data'), indent=1, ensure_ascii=False)}" if res.get("data") else "")
+        + (f"\n({res['hint']})" if res.get("hint") else ""))
+    return 0 if res.get("ok") else 1
+
+
+def cmd_adapter(args) -> int:
+    from rce import scaffold
+    res = scaffold.scaffold(args.name, label=args.label, library=args.library, port=args.port,
+                            pairing=args.pairing, login=args.login)
+    human = res["message"]
+    for f in res.get("created", []):
+        human += f"\n  created {f}"
+    for f in res.get("existing", []):
+        human += f"\n  exists  {f}"
+    for step in res.get("next_steps", []):
+        human += f"\n  next: {step}"
+    out(res, human)
+    return 0 if res["ok"] else 1
+
+
 def cmd_serve(args) -> int:
     from rce import serve
     cfg = serve.load_config()
@@ -479,6 +566,34 @@ def build_parser() -> argparse.ArgumentParser:
     dr.add_argument("--deep", action="store_true",
                     help="also check every adapter's library against its API contract")
     dr.set_defaults(func=cmd_doctor)
+
+    dg = sub.add_parser("diagnose", help="find the layer at which talking to a device fails")
+    dg.add_argument("device")
+    dg.add_argument("--adapter")
+    dg.set_defaults(func=cmd_diagnose)
+
+    rp = sub.add_parser("report", help="anonymised device report for an issue")
+    rp.add_argument("device")
+    rp.add_argument("--adapter")
+    rp.add_argument("--note", help="what the user observed, in their words")
+    rp.set_defaults(func=cmd_report)
+
+    pb = sub.add_parser("probe", help="inspect a device over open protocols (ports, mdns, upnp, dial, http)")
+    pb.add_argument("device")
+    pb.add_argument("what", choices=["ports", "mdns", "upnp", "upnp-call", "dial", "http"])
+    pb.add_argument("args", nargs=argparse.REMAINDER)
+    pb.add_argument("--yes", action="store_true", help="confirm a state-changing upnp-call")
+    pb.set_defaults(func=cmd_probe)
+
+    ad = sub.add_parser("adapter", help="development: generate the files for a new adapter")
+    ad.add_argument("verb", choices=["scaffold"])
+    ad.add_argument("name")
+    ad.add_argument("--label")
+    ad.add_argument("--library", help="PyPI package the adapter wraps, if any")
+    ad.add_argument("--port", type=int, default=80)
+    ad.add_argument("--pairing", action="store_true")
+    ad.add_argument("--login", action="store_true")
+    ad.set_defaults(func=cmd_adapter)
 
     sv = sub.add_parser("serve", help="web remote for phones on the same network")
     sv.add_argument("--port", type=int, help=f"listen port (default {8765})")

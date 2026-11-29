@@ -19,6 +19,7 @@ _LOGGER = logging.getLogger(__name__)
 
 class Adapter(BaseAdapter):
     name = "roborock"
+    ports = [58867]
     label = "Roborock vacuum"
     extra = "roborock"
     import_check = "roborock"

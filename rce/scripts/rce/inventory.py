@@ -128,7 +128,8 @@ class Inventory:
         if old is None:
             self.devices[fresh.id] = fresh
             return fresh
-        keep_name = old.extra.get("user_name")
+        # a name the user chose (rce rename) or one an adapter learned from the vendor account
+        keep_name = old.extra.get("user_name") or old.extra.get("known_name")
         fresh.id = old.id
         fresh.paired = old.paired
         fresh.extra = {**old.extra, **fresh.extra}

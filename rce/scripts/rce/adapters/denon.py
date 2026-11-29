@@ -26,6 +26,8 @@ def db_to_pct(db: float | None) -> int | None:
 
 class Adapter(BaseAdapter):
     name = "denon"
+    setup_hint = "On the receiver: Network > Network Control: 'Always On', otherwise it leaves the network in standby."
+    ports = [80, 8080]
     label = "Denon / Marantz receiver"
     extra = "denon"
     import_check = "denonavr"

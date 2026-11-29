@@ -35,6 +35,8 @@ NAV_ACTIONS = ("menu", "home", "select", "ok", "up", "down", "left", "right", "p
 
 class Adapter(BaseAdapter):
     name = "apple_tv"
+    setup_hint = "Apple TV: Settings > AirPlay and HomeKit > Allow Access: 'Anyone on the Same Network'."
+    udp_ports = [5353]
     label = "Apple TV"
     extra = "apple_tv"
     import_check = "pyatv"

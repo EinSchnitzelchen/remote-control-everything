@@ -193,6 +193,19 @@ def test_pair_endpoints_through_server(server, monkeypatch):
     assert status == 400 and "no pairing session" in res["message"]
 
 
+def test_diagnose_endpoint(server, monkeypatch):
+    from rce import diagnose as diag_mod
+
+    async def fake_ping(ip):
+        return True
+    monkeypatch.setattr(diag_mod, "_ping", fake_ping)
+    status, data = _req(server, "GET", "/api/devices/tv/diagnose")
+    assert status == 200 and data["ok"] is True and data["adapter"] == "faketv"
+    assert [s["stage"] for s in data["stages"]][-1] == "protocol"
+    status, data = _req(server, "GET", "/api/devices/tv/capabilities")
+    assert data["adapters"][0]["maturity"] == "mock"
+
+
 def test_autostart_paths_are_user_level(monkeypatch, tmp_path):
     from rce import serve
     monkeypatch.setenv("APPDATA", str(tmp_path))

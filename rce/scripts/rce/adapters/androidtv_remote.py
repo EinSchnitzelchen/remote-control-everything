@@ -35,6 +35,8 @@ NAV_KEYS = {
 
 class Adapter(BaseAdapter):
     name = "androidtv_remote"
+    setup_hint = "The TV must be on (or in network standby). Some models need 'Remote control over network' or similar enabled in their settings."
+    ports = [6466, 6467]
     label = "Android TV remote"
     extra = "androidtv_remote"
     import_check = "androidtvremote2"

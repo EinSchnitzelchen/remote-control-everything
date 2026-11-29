@@ -43,6 +43,8 @@ PORT_WS = 7681
 
 class Adapter(BaseAdapter):
     name = "vestel"
+    setup_hint = "On the TV: enable 'Virtual Remote' (Settings > System / Network); for power-on over the network also 'Wake On' / 'Netzwerk-Standby'."
+    ports = [56789, 56790, 7681, 2870]
     label = "Vestel SmartCenter (Telefunken, Toshiba, JVC, Hitachi ...)"
     extra = None
     import_check = None
@@ -73,6 +75,10 @@ class Adapter(BaseAdapter):
         attempts = [("/apps/SmartCenter", body, "text/plain; charset=ISO-8859-1"),
                     ("/apps/SmartCenter", f"<remote><key code={code} /></remote>", "application/xml"),
                     ("/apps/vr/remote", body, "text/plain; charset=ISO-8859-1")]
+        # A firmware that needed one of the fallback forms keeps needing it: try the remembered one first.
+        remembered = self.creds.get("key_variant")
+        if remembered:
+            attempts.sort(key=lambda a: [a[0], a[2]] != list(remembered))
         last = None
         async with httpx.AsyncClient(timeout=5) as client:
             for path, payload, ctype in attempts:
@@ -83,8 +89,9 @@ class Adapter(BaseAdapter):
                     return Result(False, f"TV not reachable on port {PORT_REMOTE} ({type(exc).__name__})",
                                   hint="TV in deep standby? Try 'on' (Wake-on-LAN). Also check that 'Virtual Remote' is enabled in the TV's settings.")
                 if r.status_code < 300:
-                    if path != "/apps/SmartCenter" or ctype != "text/plain; charset=ISO-8859-1":
-                        self.save_creds(key_variant=[path, ctype])
+                    if [path, ctype] != list(remembered or ["/apps/SmartCenter", "text/plain; charset=ISO-8859-1"]):
+                        self.creds["key_variant"] = [path, ctype]
+                        self.inventory.save()
                     return Result(True, f"key {code} sent", {"code": code})
                 last = r.status_code
         return Result(False, f"TV rejected the key (HTTP {last})",

@@ -19,6 +19,7 @@ _HEX8 = re.compile(r"^[0-9A-F]{8}$")
 
 class Adapter(BaseAdapter):
     name = "cast"
+    ports = [8008, 8009]
     label = "Google Cast"
     extra = "cast"
     import_check = "pychromecast"

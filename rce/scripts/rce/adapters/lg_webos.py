@@ -51,6 +51,8 @@ class _CredStorage:
 
 class Adapter(BaseAdapter):
     name = "lg_webos"
+    setup_hint = "The TV must be on. Enable 'LG Connect Apps' / 'Mobile TV On' in Network settings."
+    ports = [3001]
     label = "LG webOS TV"
     extra = "lg_webos"
     import_check = "bscpylgtv"

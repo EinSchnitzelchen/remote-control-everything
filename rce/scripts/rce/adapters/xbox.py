@@ -52,6 +52,8 @@ async def _close_global_protocol(console_cls) -> None:
 
 class Adapter(BaseAdapter):
     name = "xbox"
+    setup_hint = "Console: Settings > General > Sleep mode & startup: 'Sleep' (Instant-on), and 'Remote features' enabled."
+    udp_ports = [5050]
     label = "Xbox"
     extra = "xbox"
     import_check = "xbox.sg"

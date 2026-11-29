@@ -21,6 +21,8 @@ def kelvin_to_ct(kelvin: int) -> int:
 
 class Adapter(BaseAdapter):
     name = "tasmota"
+    ports = [80]
+    maturity = "simulated"       # relay/relay2/bulb (RGBCW)/plug_energy sims (tests/sims/tasmota.py), from the vendor docs
     label = "Tasmota device"
     extra = None
     import_check = None
@@ -168,7 +170,8 @@ class Adapter(BaseAdapter):
                 rgb = parse_color(args[0])
                 if rgb is None:
                     return Result(False, f"unknown colour '{args[0]}'", hint=f"names: {', '.join(sorted(COLOR_NAMES))} or #rrggbb")
-                res = await self._cmd("Color %02X%02X%02X" % rgb)
+                # docs list only the "#RRGGBB" spelling (https://tasmota.github.io/docs/Commands/); httpx encodes '#' as %23
+                res = await self._cmd("Color #%02X%02X%02X" % rgb)
         elif action == "temperature":
             if not args:
                 return Result(False, "kelvin or warm/neutral/cool required")
@@ -189,6 +192,8 @@ class Adapter(BaseAdapter):
             if not args:
                 return Result(False, "command required", hint="e.g. rce do <dev> command 'Power1 ON' --yes")
             res = await self._cmd(" ".join(args))
+            if res.get("Command") == "Unknown":          # documented reply for a command the firmware does not have
+                return Result(False, "the device does not know that command", {"response": res})
             return Result(True, "command sent", {"response": res})
         elif action == "restart":
             res = await self._cmd("Restart 1")

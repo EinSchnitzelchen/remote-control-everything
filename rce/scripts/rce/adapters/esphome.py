@@ -21,6 +21,8 @@ KINDS = {"SwitchInfo": "switch", "LightInfo": "light", "CoverInfo": "cover", "Fa
 
 class Adapter(BaseAdapter):
     name = "esphome"
+    setup_hint = "The device's YAML needs the `api:` component (with an encryption key)."
+    ports = [6053]
     label = "ESPHome device"
     extra = "esphome"
     import_check = "aioesphomeapi"

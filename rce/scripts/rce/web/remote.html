@@ -93,6 +93,17 @@ summary{cursor:pointer;font-family:var(--display);font-weight:600;font-size:17px
 .field span{display:block;font:600 11px var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-dim);margin-bottom:4px}
 .field input,.pin{width:100%;padding:12px;border-radius:10px;border:1px solid var(--key-hi);background:var(--bg);color:var(--ink);font:inherit;margin-bottom:10px}
 .setup-block .key{text-transform:none;letter-spacing:0;font-size:16px}
+/* connection check */
+.foot{margin-top:6px}
+.foot .hint{color:var(--ink-dim);font-size:13px;line-height:1.45;margin:0 0 10px}
+.key.check{width:100%;height:46px;font-size:15px;text-transform:none;letter-spacing:0;background:var(--surface);color:var(--ink-dim)}
+.stages{list-style:none;margin:12px 0 0;padding:0}
+.stages li{display:grid;grid-template-columns:14px 84px 1fr;gap:8px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--key);font-size:13px;color:var(--ink-dim)}
+.stages li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ink-faint);align-self:center}
+.stages li.ok::before{background:var(--ok)} .stages li.bad::before{background:var(--warn)}
+.stages li b{font-family:var(--display);font-weight:600;font-size:15px;color:var(--ink);text-transform:uppercase;letter-spacing:.04em}
+.stages li.bad span{color:var(--ink)}
+.verdict{margin:12px 0 6px;font-weight:500} .verdict.bad{color:var(--warn)} .verdict.ok{color:var(--ok)}
 /* status + toast */
 .status{display:flex;gap:14px;flex-wrap:wrap;color:var(--ink-dim);font-size:13px;padding:0 4px}
 .status b{color:var(--ink);font-weight:500}
@@ -278,12 +289,29 @@ function renderRemote() {
     const list = [...acts.values()].filter(a => a.name !== 'status');
     html += `<div class="grid">` + list.map(a => genericKey(a)).join('') + `</div>`;
   }
+  const primary = (state.caps?.adapters || []).find(a => a.available) || {};
+  const untried = primary.maturity === 'mock' || primary.maturity === 'simulated';
+  html += `<div class="foot">${untried ? `<p class="hint">This device type has not been confirmed on a real device yet. If something does not work, the check below shows where.</p>` : ''}<button class="key check" id="check">Check connection</button><div id="checkout"></div></div>`;
   html += `</div>`;
   main.innerHTML = html;
+  $('#check').onclick = runCheck;
   main.querySelectorAll('[data-act]').forEach(el => el.onclick = () => press(el));
   const slider = $('#vol'); if (slider) slider.onchange = () => send('volume', [slider.value]);
   main.querySelectorAll('[data-login]').forEach(el => mountLogin(el));
   main.querySelectorAll('[data-pair-start]').forEach(el => el.onclick = () => startPairing(el));
+}
+
+// ---- connection check -----------------------------------------------------------------------
+async function runCheck() {
+  const box = $('#checkout'), btn = $('#check');
+  btn.disabled = true; led.className = 'led busy'; box.innerHTML = '<p class="hint">Checking, up to 30 seconds…</p>';
+  try {
+    const {data} = await api(`/api/devices/${encodeURIComponent(state.device.id)}/diagnose`);
+    const rows = (data.stages || []).map(s => `<li class="${s.ok === true ? 'ok' : s.ok === false ? 'bad' : 'skip'}"><b>${esc(s.stage)}</b><span>${esc(s.detail)}</span></li>`).join('');
+    box.innerHTML = `<ul class="stages">${rows}</ul><p class="verdict ${data.ok ? 'ok' : 'bad'}">${esc(data.summary)}</p>` +
+      (data.next_step ? `<p class="hint"><b>Next:</b> ${esc(data.next_step)}</p>` : '');
+  } catch (e) { box.innerHTML = '<p class="hint">The check could not run.</p>'; }
+  btn.disabled = false; led.className = 'led';
 }
 
 // ---- one-time setup from the phone ---------------------------------------------------------

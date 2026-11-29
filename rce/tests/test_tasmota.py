@@ -56,6 +56,8 @@ class FakeClient:
             return FakeResponse(200, {"POWER": "ON", "Dimmer": st["dimmer"]})
         if cmd.startswith("Color") or cmd.startswith("CT"):
             return FakeResponse(200, {"POWER": "ON", cmd.split()[0]: cmd.split()[1]})
+        if cmd.startswith("Backlog"):
+            return FakeResponse(200, {"POWER1": "ON"})
         if cmd.startswith("Restart"):
             return FakeResponse(200, {"Restart": "Restarting"})
         return FakeResponse(200, {"Command": "Unknown"})
@@ -105,9 +107,9 @@ def test_brightness_color_temperature(adapter, fake_http):
     assert asyncio.run(adapter.do("brightness", ["150"])).ok
     assert fake_http.commands[0][0] == "Dimmer 100"
     assert asyncio.run(adapter.do("color", ["red"])).ok
-    assert any(c[0] == "Color FF0000" for c in fake_http.commands)
+    assert any(c[0] == "Color #FF0000" for c in fake_http.commands)
     assert asyncio.run(adapter.do("color", ["#00ff80"])).ok
-    assert any(c[0] == "Color 00FF80" for c in fake_http.commands)
+    assert any(c[0] == "Color #00FF80" for c in fake_http.commands)
     assert asyncio.run(adapter.do("temperature", ["warm"])).ok
     assert any(c[0] == f"CT {kelvin_to_ct(2700)}" for c in fake_http.commands)
     assert asyncio.run(adapter.do("color", ["blurple"])).ok is False

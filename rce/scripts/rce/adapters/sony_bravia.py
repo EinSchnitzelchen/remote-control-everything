@@ -34,6 +34,8 @@ def _device_login_key(device_id: str) -> str:
 
 class Adapter(BaseAdapter):
     name = "sony_bravia"
+    setup_hint = "On the TV: Network > Home Network > IP Control: Authentication 'Normal and Pre-Shared Key', Simple IP control on, Remote start on."
+    ports = [80]
     label = "Sony Bravia (PSK)"
     extra = "sony_bravia"
     import_check = "pybravia"

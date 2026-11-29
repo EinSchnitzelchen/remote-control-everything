@@ -84,7 +84,29 @@ The rules: return a `Result`, never raise, stay inside the time budget, and on f
 `hint` that tells the user what to do. `SAFE_ACTIONS` must be strictly read-only: the tests run
 against 127.0.0.1, which is the developer's own machine.
 
-Set `maturity = "verified"` only after the adapter worked on a real device, and say on which.
+**Simulator** (`tests/sims/<name>.py` + `tests/test_sim_<name>.py`), the step from `mock` to
+something a user can rely on. A small stdlib server that speaks the device's protocol on
+127.0.0.1 and keeps state; the tests drive the real adapter against it and assert on both the
+`Result` and the simulator's state. The rule that makes it worth anything: **write the simulator
+from the vendor's documentation or from recorded traffic, never from the adapter's code.** A
+simulator that mirrors the adapter only confirms the adapter's assumptions. When simulator and
+adapter disagree, the documentation decides, and the adapter gets fixed.
+
+`maturity` states how far the evidence goes; raise it only with the evidence in hand:
+
+| value | means | set it when |
+|---|---|---|
+| `mock` | unit tests with a mocked library | default |
+| `simulated` | end to end against a simulator written from vendor documentation | the simulator tests pass |
+| `replay` | end to end against a simulator fed with traffic recorded from a real device | recordings exist in the simulator, cited in its docstring |
+| `verified` | worked on a real device | you or a user ran it; name the device in a comment |
+
+`ports`, `udp_ports` and `setup_hint` on the class feed `rce diagnose`: the ports it checks, and
+the sentence it shows when they are closed ("enable ADB debugging under Developer options").
+
+Start from `python scripts/rce.py adapter scaffold <name> [--library pkg] [--port N] [--pairing]
+[--login]`: it writes an adapter, conformance case and test skeleton that already pass the
+conformance rules, and prints the remaining wiring.
 
 ## Wiring
 

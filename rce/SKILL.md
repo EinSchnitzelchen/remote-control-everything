@@ -131,34 +131,55 @@ link is only valid inside the home network. Waking the PC from a phone or reachi
 from outside needs the router-based setup described in `references/protocols.md` under
 "Phone remote and remote access" (not built yet).
 
+## When something does not work
+
+Do not guess and do not retry blindly. One command tells you at which layer it breaks:
+
+```
+python scripts/rce.py diagnose <device>
+```
+
+It checks, in order: known, reachable, adapter, library, ports, access, protocol. Read
+`failed_stage`, `summary` and `next_step` from the JSON, tell the user in one or two sentences
+what is wrong, and do what `next_step` says (wake it, enable a setting on the device, pair,
+log in, install a package). `references/troubleshooting.md` has the table per stage; read it
+the first time a diagnosis fails.
+
+Three things to keep straight:
+
+- **Maturity.** `capabilities` and `diagnose` show `maturity` per adapter: `verified` (worked on
+  a real device), `replay` / `simulated` (end-to-end against a simulator), `mock` (unit tests
+  only). The first time a non-verified adapter is used, say so once ("this device type has not
+  been confirmed on a real device yet"). If it then fails at `protocol`, that is a finding about
+  rce, not the user's mistake.
+- **Reports.** `python scripts/rce.py report <device> --note "<what the user saw>"` writes an
+  anonymised report (no addresses, names, serials or credentials) and prints it. Offer it after
+  a failure of a non-verified adapter or a misidentification; show the text, say where the file
+  is, and leave posting it to the user.
+- **Unexpected errors** (AttributeError, TypeError, ImportError, "crashed"): run
+  `doctor --deep`. It checks every adapter's library against the adapter's API contract and names
+  the exact symbol that no longer fits.
+
+Quick cases that need no diagnosis: an empty or tiny scan means VPN, guest Wi-Fi or client
+isolation (ask; `--cidr` scans another subnet; Windows Firewall may ask once to allow Python). A
+device that was there yesterday is asleep: `do <device> wake`. `not paired` / `InvalidAuth` after
+it worked before: `pair <device> --force`. On macOS and Linux the interpreter is `python3`.
+
 ## Unknown or uncontrollable devices
 
-When `controllable` is `no`, the JSON `note` explains why (cloud-only, phone, printer, protocol
-needs a hub). For `unknown` devices, show the user what the scanner saw (`show <id>`: vendor,
-hostnames, services, open ports) and look the class up in `references/protocols.md`. If a
-generic protocol applies (a UPnP MediaRenderer, an HTTP device page on port 80), say so; do not
-probe further than the scanner already did without asking.
+When `controllable` is `no`, the JSON `note` says why (cloud-only, phone, printer, protocol needs
+a hub): pass that on in one sentence; do not improvise control. For devices rce cannot place,
+`probe` shows what they offer over open, documented protocols:
 
-## Troubleshooting
+```
+python scripts/rce.py probe <device> ports | mdns | upnp | dial | http <port> [path]
+python scripts/rce.py probe <device> upnp-call <service> <Action> [Name=value ...] [--yes]
+```
 
-- **Empty or tiny scan**: VPN or guest Wi-Fi isolates clients; mDNS/SSDP need the same subnet.
-  Ask the user to disconnect the VPN or run with `--cidr`. Windows Firewall may ask to allow
-  Python once.
-- **Device found yesterday, missing now**: it is asleep. `do <id> wake` if it has a MAC.
-- **`not paired` / `InvalidAuth`**: the device dropped our credentials; `pair <id> --force`.
-- **Package install fails**: some adapters wrap unmaintained libraries (see
-  `references/protocols.md`, column "risk"). Tell the user the adapter is degraded to
-  detection-only and what the manual route is.
-- `python scripts/rce.py doctor` prints Python, network, package and keyring status.
-  `doctor --deep` additionally checks every adapter's library against the adapter's API contract
-  and reports `INCOMPATIBLE` with the exact symbols when an installed library version no longer
-  fits. Run it whenever an adapter fails with an unexpected error (AttributeError, TypeError,
-  ImportError) before trying anything else, and tell the user what it found.
-- **Maturity.** `capabilities` shows `maturity` per adapter: `verified` (exercised on a real
-  device), `replay` (tested against recorded device traffic) or `mock` (unit tests only). Say so
-  honestly when a `mock` adapter is used for the first time ("this adapter has not been tried
-  on a real device yet"), and treat its first failure as a finding to report, not as user error.
-- On macOS and Linux the interpreter is usually `python3` instead of `python`.
+A UPnP MediaRenderer found this way can be driven with `--adapter dlna`. Read-only UPnP actions
+(Get..., List..., Browse...) run directly; anything that changes the device needs the user's yes
+for that exact call, then `--yes`. An HTTP 401/403 is where probing ends: name the official
+pairing route, never try passwords. Details and limits are in `references/troubleshooting.md`.
 
 ## Where to look next
 
@@ -169,3 +190,5 @@ probe further than the scanner already did without asking.
   device class supported.
 - `references/fingerprints.md` - how identification works and how to add a rule when a device
   is misidentified.
+- `references/troubleshooting.md` - what to do per failed diagnosis stage, how far `probe` may
+  go, when to offer a report. Read it the first time `diagnose` reports a failure.

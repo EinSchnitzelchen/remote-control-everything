@@ -25,6 +25,7 @@ def is_vacuum_model(model: str | None) -> bool:
 
 class Adapter(BaseAdapter):
     name = "miio"
+    udp_ports = [54321]
     label = "Xiaomi miIO device"
     extra = "miio"
     import_check = "miio"

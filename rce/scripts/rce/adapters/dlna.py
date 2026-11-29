@@ -9,11 +9,11 @@ from __future__ import annotations
 import asyncio
 import re
 import socket
-from datetime import timedelta
 
 from .base import Action, Arg, BaseAdapter, Result
 
 MEDIA_RENDERER = "urn:schemas-upnp-org:device:MediaRenderer:1"
+AVTRANSPORT = "urn:schemas-upnp-org:service:AVTransport:1"
 
 
 class Adapter(BaseAdapter):
@@ -34,7 +34,9 @@ class Adapter(BaseAdapter):
         "await async_upnp_client.profiles.dlna:DmrDevice.async_play()",
         "await async_upnp_client.profiles.dlna:DmrDevice.async_pause()",
         "await async_upnp_client.profiles.dlna:DmrDevice.async_stop()",
-        "await async_upnp_client.profiles.dlna:DmrDevice.async_seek_abs_time(_)",
+        "async_upnp_client.profiles.dlna:DmrDevice.device  #instance",
+        "async_upnp_client.client:UpnpDevice.service(_)",
+        "await async_upnp_client.client:UpnpService.async_call_action(_)",
         "await async_upnp_client.profiles.dlna:DmrDevice.async_set_volume_level(_)",
         "await async_upnp_client.profiles.dlna:DmrDevice.async_mute_volume(_)",
         "await async_upnp_client.profiles.dlna:DmrDevice.async_next()",
@@ -145,7 +147,7 @@ class Adapter(BaseAdapter):
             elif action == "seek":
                 if not args:
                     return Result(False, "seconds required")
-                await dmr.async_seek_abs_time(timedelta(seconds=float(args[0])))
+                await self._seek(dmr, float(args[0]))
             elif action == "volume":
                 if not args:
                     return Result(False, "level 0-100 required")
@@ -170,6 +172,16 @@ class Adapter(BaseAdapter):
         except Exception:
             pass
         return Result(True, f"{action} done", self._state(dmr))
+
+    @staticmethod
+    async def _seek(dmr, seconds: float) -> None:
+        """Seek via ABS_TIME with the target in the AVTransport format H+:MM:SS. The library's own
+        async_seek_abs_time sends "0:2:5" (unpadded minutes/seconds), which the spec does not allow and strict
+        renderers refuse with 711; it also silently does nothing when the renderer does not list Seek."""
+        total = max(0, int(seconds))
+        target = f"{total // 3600}:{total % 3600 // 60:02d}:{total % 60:02d}"
+        service = dmr.device.service(AVTRANSPORT)
+        await service.async_call_action("Seek", InstanceID=0, Unit="ABS_TIME", Target=target)
 
     def _no_location(self) -> Result:
         return Result(False, "could not find the UPnP description of this device",

@@ -5,7 +5,6 @@ import asyncio
 import enum
 import sys
 import types
-from datetime import timedelta
 
 import pytest
 
@@ -40,11 +39,27 @@ class FakeFactory:
         return FakeUpnpDevice(description_url)
 
 
+class FakeService:
+    def __init__(self, dmr):
+        self.dmr = dmr
+
+    async def async_call_action(self, name, **kw):
+        self.dmr.calls.append((name.lower(), kw))
+
+
+class FakeDevice:
+    def __init__(self, dmr):
+        self.dmr = dmr
+
+    def service(self, service_type):
+        return FakeService(self.dmr)
+
+
 class FakeDmr:
     instances: list["FakeDmr"] = []
 
     def __init__(self, device, event_handler):
-        self.device = device
+        self.device = FakeDevice(self)
         self.calls: list = []
         self.transport_state = TransportState.STOPPED
         self.volume_level = 0.3
@@ -180,7 +195,8 @@ def test_volume_seek_mute(adapter):
     res = asyncio.run(adapter.do("volume", ["55"]))
     assert res.ok and ("volume", 0.55) in FakeDmr.instances[-1].calls and res.data["volume"] == 55
     asyncio.run(adapter.do("seek", ["90"]))
-    assert ("seek", timedelta(seconds=90)) in FakeDmr.instances[-1].calls
+    # AVTransport time format is H+:MM:SS (the library's own helper sends unpadded "0:1:30")
+    assert ("seek", {"InstanceID": 0, "Unit": "ABS_TIME", "Target": "0:01:30"}) in FakeDmr.instances[-1].calls
     res = asyncio.run(adapter.do("mute", []))
     assert ("mute", True) in FakeDmr.instances[-1].calls and res.data["muted"] is True
     asyncio.run(adapter.do("next", []))

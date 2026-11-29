@@ -18,6 +18,8 @@ TIMEOUT = 10
 
 class Adapter(BaseAdapter):
     name = "kasa"
+    ports = [80, 9999]
+    udp_ports = [9999, 20002]
     label = "TP-Link Kasa / Tapo"
     extra = "kasa"
     import_check = "kasa"

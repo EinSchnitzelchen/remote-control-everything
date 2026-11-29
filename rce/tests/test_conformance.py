@@ -133,7 +133,7 @@ def test_class_metadata_and_capabilities(name, tmp_path, monkeypatch, fake_keyri
     cls = load(name)
     assert cls.name == name, "Adapter.name must equal its registry key"
     assert cls.label and cls.label != "Base adapter"
-    assert cls.maturity in ("verified", "replay", "mock")
+    assert cls.maturity in ("verified", "replay", "simulated", "mock")
     if cls.needs_login:
         assert cls.login_fields or "login" in cls.__dict__, "needs_login adapters must offer a login"
     dev = Device(id="d", ip="127.0.0.1", mac=None, name="d", vendor=None, device_class="x", label="x",

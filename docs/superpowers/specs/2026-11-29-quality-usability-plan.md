@@ -131,3 +131,15 @@ einschieben.
 - Geräte kaufen. Die Feedback-Schleife aus A4 ersetzt das günstiger.
 - Eine eigene App. Die Web-Fernbedienung plus spätere Fritz!Box-Stufe deckt das ab.
 - Mehr Adapter. Breite ist da; jetzt zählt Tiefe.
+
+## 5. Stand der Umsetzung
+
+- **Paket 1 (Fundament): erledigt am 30.11.2026**, Commit 4c78c3a. A1 Konformitäts-Suite, A2
+  API-Verträge, B2 Versionen + CI-Workflow (Workflow noch nie gelaufen, kein Remote).
+- **Paket 2 (Vertrauen ohne Hardware): erledigt am 30.11.2026.** A4 `rce diagnose`, Reifegrad
+  (verified / replay / simulated / mock), `rce report`; A3 Simulatoren für Vestel (Mitschnitte),
+  Shelly, Tasmota, eWeLink, UPnP-Renderer (aus Herstellerdokumentation); A5 `rce probe`,
+  troubleshooting.md, `rce adapter scaffold`.
+- **Offen:** Paket 3 (B1 Onboarding, B3 Tempo, B4 Handy-Komfort), C1 Evals, C2 Sicherheit der
+  Handy-Fernbedienung, A6 Home-Assistant-Brücke. Der Standard-Testlauf dauert inzwischen knapp
+  neun Minuten; Parallelisierung gehört zu B3.

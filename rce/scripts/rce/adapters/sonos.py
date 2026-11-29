@@ -15,6 +15,7 @@ VOLUME_STEP = 5
 
 class Adapter(BaseAdapter):
     name = "sonos"
+    ports = [1400]
     label = "Sonos"
     extra = "sonos"
     import_check = "soco"

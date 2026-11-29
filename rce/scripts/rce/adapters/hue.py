@@ -68,6 +68,7 @@ def kelvin_to_mirek(kelvin: int) -> int:
 
 class Adapter(BaseAdapter):
     name = "hue"
+    ports = [80, 443]
     label = "Philips Hue bridge"
     extra = "hue"
     import_check = "aiohue"

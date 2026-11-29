@@ -81,12 +81,25 @@ class BaseAdapter:
     # Library symbols this adapter relies on, in the syntax of rce/contract.py. Checked against
     # the installed library by tests/test_contracts.py and by `rce doctor --deep`.
     api_contract: list[str] = []
-    # verified = exercised on a real device; replay = against recorded device traffic; mock = unit tests only
+    # verified  = worked on a real device (say which in a comment)
+    # replay    = end-to-end against a simulator fed with traffic recorded from a real device
+    # simulated = end-to-end against a simulator written from the vendor's protocol documentation
+    # mock      = unit tests with a mocked library only
     maturity: str = "mock"
+    # TCP / UDP ports this protocol uses on the device (diagnosis and conformance tests read them)
+    ports: list[int] = []
+    udp_ports: list[int] = []
+    # What must be switched on in the device's own settings for this protocol to answer, if anything
+    setup_hint: str | None = None
 
     def __init__(self, device: Device, inventory: Inventory):
         self.device = device
         self.inventory = inventory
+
+    def device_ports(self) -> list[int]:
+        """TCP ports to expect open on THIS device. Defaults to the protocol's ports; adapters whose
+        port is announced per device (mDNS) override it."""
+        return list(self.ports)
 
     # ---- credentials ------------------------------------------------------------------
     @property

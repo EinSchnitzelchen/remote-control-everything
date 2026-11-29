@@ -38,6 +38,8 @@ PAIR_TIMEOUT = 60.0
 
 class Adapter(BaseAdapter):
     name = "samsung_tizen"
+    setup_hint = "The TV must be on. In Settings > General > External Device Manager > Device Connection Manager set Access Notification to 'First Time Only'."
+    ports = [8001, 8002]
     label = "Samsung TV (Tizen)"
     extra = "samsung_tizen"
     import_check = "samsungtvws"

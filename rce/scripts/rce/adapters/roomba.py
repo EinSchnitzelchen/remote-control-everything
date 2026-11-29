@@ -18,6 +18,9 @@ _BLID_RE = re.compile(r"^(?:roomba|irobot)-([0-9a-zA-Z]+)", re.I)
 
 class Adapter(BaseAdapter):
     name = "roomba"
+    setup_hint = "Only Roombas with firmware 2.x speak the local protocol; newer 'Prime/V4' models are cloud-only."
+    ports = [8883]
+    udp_ports = [5678]
     label = "iRobot Roomba"
     extra = "roomba"
     import_check = "roombapy"

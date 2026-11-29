@@ -55,6 +55,7 @@ async def port_open(ip: str, port: int, timeout: float = 1.5) -> bool:
 
 class Adapter(BaseAdapter):
     name = "ssh_host"
+    ports = [22]
     label = "SSH host"
     extra = None
     import_check = None

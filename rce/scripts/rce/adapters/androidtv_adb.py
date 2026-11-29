@@ -38,6 +38,8 @@ PAIR_TIMEOUT = 90.0
 
 class Adapter(BaseAdapter):
     name = "androidtv_adb"
+    setup_hint = 'On the device: Settings > Developer options > ADB debugging (Fire TV: My Fire TV > Developer options). Developer options appear after tapping the build number 7 times.'
+    ports = [5555]
     label = "Android TV / Fire TV (ADB)"
     extra = "androidtv_adb"
     import_check = "androidtv"

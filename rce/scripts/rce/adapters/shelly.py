@@ -17,6 +17,8 @@ TIMEOUT = 8
 
 class Adapter(BaseAdapter):
     name = "shelly"
+    ports = [80]
+    maturity = "simulated"       # Gen1 shelly1/shelly25/dimmer/roller and Gen2 plus1/plus2pm/plus2pm_cover/plus_dimmer sims (tests/sims/shelly.py), from the vendor docs
     label = "Shelly relay / dimmer / cover"
     extra = None
     import_check = None
@@ -118,10 +120,15 @@ class Adapter(BaseAdapter):
             r = await client.post(f"http://{self.device.ip}/rpc", json={"id": 1, "method": method, "params": params or {}})
         if r.status_code == 401:
             raise PermissionError("password required")
-        r.raise_for_status()
-        body = r.json()
-        if isinstance(body, dict) and "error" in body:
+        body = None
+        try:
+            body = r.json()
+        except ValueError:
+            pass
+        if isinstance(body, dict) and isinstance(body.get("error"), dict):
+            # JSON-RPC error object {"code", "message"}, whatever the HTTP status carrying it
             raise RuntimeError(f"{method}: {body['error'].get('message', body['error'])}")
+        r.raise_for_status()
         return body.get("result", body) if isinstance(body, dict) else body
 
     async def _connect(self) -> tuple[int, Any]:
@@ -162,9 +169,18 @@ class Adapter(BaseAdapter):
                 meters.append({"channel": i, "power_w": val.get("apower") or val.get("act_power"),
                                "voltage_v": val.get("voltage"), "energy_wh": (val.get("aenergy") or {}).get("total")})
         return {"gen": gen, "relays": relays, "lights": lights, "covers": covers, "meters": meters,
-                "temperature_c": ((st.get("sys") or {}).get("temperature") or {}).get("tC")
-                if isinstance((st.get("sys") or {}).get("temperature"), dict) else None,
+                "temperature_c": self._gen2_temperature(st),
                 "uptime_s": (st.get("sys") or {}).get("uptime")}
+
+    @staticmethod
+    def _gen2_temperature(st: dict) -> float | None:
+        """Gen2 reports the device temperature per component ("switch:0": {"temperature": {"tC": ..}}),
+        not under "sys" (https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Switch)."""
+        for key in sorted(st):
+            val = st[key]
+            if key.partition(":")[0] in ("switch", "cover", "light") and isinstance(val, dict)                     and isinstance(val.get("temperature"), dict) and val["temperature"].get("tC") is not None:
+                return val["temperature"]["tC"]
+        return None
 
     async def status(self) -> Result:
         try:

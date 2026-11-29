@@ -32,6 +32,8 @@ PS_USER = "(Get-CimInstance Win32_ComputerSystem).UserName"
 
 class Adapter(BaseAdapter):
     name = "windows_pc"
+    setup_hint = 'On the PC (as administrator): `Enable-PSRemoting -Force` for WinRM, or install the OpenSSH server; the firewall must allow it on private networks.'
+    ports = [5985, 22, 3389]
     label = "Windows PC"
     extra = "windows_pc"
     import_check = "winrm"

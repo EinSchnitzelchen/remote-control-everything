@@ -51,11 +51,13 @@ def decrypt_data(data_b64: str, iv_b64: str, devicekey: str) -> dict:
 
 class Adapter(BaseAdapter):
     name = "ewelink"
+    ports = [8081]               # default; the real port comes from the device's mDNS record
     label = "Sonoff / eWeLink (LAN mode)"
     extra = "ewelink"
     import_check = "cryptography"
     needs_login = True
     login_key = "ewelink"
+    maturity = "simulated"   # tests/sims/ewelink.py (from ITEAD/CoolKit docs): plug, 2/4-ch strip, D1 + UIID-36 dimmer, LAN-encrypted and DIY; no real device yet
     api_contract = [
         "cryptography.hazmat.primitives.padding:PKCS7(_)",
         "cryptography.hazmat.primitives.padding:PKCS7.padder()",
@@ -94,11 +96,28 @@ class Adapter(BaseAdapter):
     def port(self) -> int:
         return int(self.mdns.get("_port") or self.creds.get("port") or 8081)
 
+    def device_ports(self) -> list[int]:
+        return [self.port]          # announced in the device's mDNS record; 8081 is only the usual default
+
     def _encrypted(self) -> bool:
-        return self.mdns.get("encrypt", "true").lower() == "true"
+        # DIY mode (ITEAD DIY protocol v1.4) has no "encrypt" TXT field at all: absent means plain. Only when no
+        # TXT record was ever seen do we assume LAN mode (a plain request to an encrypted device would get 401).
+        mdns = self.mdns
+        if not mdns:
+            return True
+        return str(mdns.get("encrypt", "false")).lower() == "true"
+
+    def _adopt_name(self, name: str | None) -> None:
+        """The name the user gave the device in the eWeLink app beats 'eWeLink_10014a7dde'."""
+        if name and self.device.extra.get("known_name") != name:
+            self.device.extra["known_name"] = name
+            if not self.device.extra.get("user_name"):
+                self.device.name = name
+            self.inventory.save()
 
     def _devicekey(self) -> str | None:
         if self.creds.get("devicekey"):
+            self._adopt_name(self.creds.get("cloud_name"))
             return self.creds["devicekey"]
         try:
             login = self.load_login() or {}
@@ -109,9 +128,8 @@ class Adapter(BaseAdapter):
             self.creds["devicekey"] = entry["devicekey"]
             self.creds["uiid"] = entry.get("uiid")
             self.creds["cloud_name"] = entry.get("name")
-            if entry.get("name") and not self.device.extra.get("user_name"):
-                self.device.name = entry["name"]
             self.inventory.save()
+            self._adopt_name(entry.get("name"))
             return entry["devicekey"]
         return None
 
@@ -239,7 +257,7 @@ class Adapter(BaseAdapter):
         raw = "".join(props.get(f"data{i}", "") for i in range(1, 5))
         if not raw:
             return {}
-        if props.get("encrypt", "true").lower() == "true":
+        if props.get("encrypt", "false").lower() == "true":
             key = self._devicekey()
             if not key:
                 return None
@@ -322,7 +340,9 @@ class Adapter(BaseAdapter):
             if not args:
                 return Result(False, "level 1-100 required")
             level = max(1, min(100, int(float(args[0]))))
-            return await self._post("dimmable", {"switch": "on", "brightness": level})
+            if str(self.creds.get("uiid")) == "36":      # KING-M4 style dimmer: "bright", 10..100 (SonoffLAN light.py)
+                return await self._post("dimmable", {"switch": "on", "bright": max(10, level)})
+            return await self._post("dimmable", {"switch": "on", "brightness": level, "mode": 0})   # D1, UIID 44
         if action == "startup":
             if not args:
                 return Result(False, "mode required: on, off or stay")
@@ -334,7 +354,8 @@ class Adapter(BaseAdapter):
             if not args:
                 return Result(False, "milliseconds required (0 disables)")
             ms = int(args[0])
-            data = {"pulse": "on" if ms > 0 else "off", "pulseWidth": max(500, ms) if ms > 0 else 500}
+            width = min(36000000, max(500, round(ms / 500) * 500))        # device: multiples of 500, 500..36000000
+            data = {"pulse": "on" if ms > 0 else "off", "pulseWidth": width if ms > 0 else 500}
             if len(args) > 1 and args[1].isdigit():
                 return await self._post("pulses", {"pulses": [{"pulse": data["pulse"], "width": data["pulseWidth"], "outlet": int(args[1])}]})
             return await self._post("pulse", data)

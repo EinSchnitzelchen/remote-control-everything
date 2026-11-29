@@ -121,12 +121,26 @@ Most adapters have never met their device, so the tests are layered to catch wha
 | Unit tests | the adapter's logic, with the library mocked | `tests/test_<adapter>.py` |
 | API contracts | every library symbol the adapter uses exists with that call shape in the *installed* version | `tests/test_contracts.py`, `rce doctor --deep` |
 | Conformance | with the real library: no crash, no hang, a helpful hint when the device refuses, answers nonsense or stays silent | `tests/test_conformance.py` |
+| Simulators | the adapter end to end over real sockets against a fake device that speaks the protocol: replaying traffic recorded from a real device (Vestel) or written from the vendor's documentation, independently of the adapter (Shelly, Tasmota, eWeLink, UPnP renderer) | `tests/sims/`, `tests/test_sim_*.py` |
 | Platform paths | macOS and Linux branches of discovery, network detection and autostart, fed with captured command output | `tests/test_platforms.py` |
 | CI matrix | all of the above on Windows, macOS, Linux with Python 3.11-3.13; weekly against the newest library releases | `.github/workflows/ci.yml` |
 
-Each adapter carries a `maturity` (`verified` on a real device, `replay`, or `mock`), shown by
-`rce capabilities`. Verified so far: Vestel TVs (Telefunken), Google Cast, DLNA volume,
-Wake-on-LAN.
+Each adapter carries a `maturity`, shown by `rce capabilities`, `rce diagnose` and the phone
+remote: `verified` (worked on a real device), `replay` (simulator fed with recorded traffic),
+`simulated` (simulator written from vendor documentation) or `mock` (unit tests only). Verified
+so far: Vestel TVs (Telefunken), Google Cast, DLNA volume, Wake-on-LAN.
+
+## When a device does not work
+
+```
+python scripts/rce.py diagnose <device>     # which layer fails: reachable, library, ports, access, protocol
+python scripts/rce.py probe <device> upnp   # what an unsupported device offers over open protocols
+python scripts/rce.py report <device>       # anonymised report (no addresses, names, serials, credentials)
+```
+
+`diagnose` names the failing stage and the next step, including the setting that has to be
+enabled on the device. The report is what turns an untested device into a supported one: attach
+it to an issue. The phone remote has the same check behind "Check connection".
 
 ## Contributing
 

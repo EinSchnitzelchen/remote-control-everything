@@ -23,6 +23,8 @@ def _normalize_mac(mac: str) -> str:
 
 class Adapter(BaseAdapter):
     name = "fritz"
+    setup_hint = 'FRITZ!Box: Home Network > Network > Network Settings: allow access for applications (TR-064).'
+    ports = [49000]
     label = "AVM FRITZ!Box"
     extra = "fritz"
     import_check = "fritzconnection"

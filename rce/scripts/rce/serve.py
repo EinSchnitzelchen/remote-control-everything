@@ -168,6 +168,11 @@ class RemoteHandler(BaseHTTPRequestHandler):
                 from . import pairing
                 self._send(200, pairing.read_status(dev.id) or {"state": "none", "message": "no pairing session"})
                 return
+            if parts[3] == "diagnose":
+                from . import diagnose
+                with self.lock:
+                    self._send(200, diagnose.diagnose(dev, inv, (query.get("adapter") or [None])[0]))
+                return
             if parts[3] == "status":
                 with self.lock:
                     self._send(200, api.status(dev, inv, (query.get("adapter") or [None])[0]))
@@ -379,6 +384,14 @@ def stop_running(cfg: dict[str, Any]) -> bool:
         conn = http.client.HTTPConnection("127.0.0.1", int(cfg.get("port", DEFAULT_PORT)), timeout=3)
         conn.request("POST", "/api/shutdown", body="{}", headers={"X-RCE-Token": cfg["token"], "Content-Type": "application/json"})
         conn.getresponse().read()
-        return True
     except Exception:
         return False
+    # The server shuts down asynchronously. Return only once the port is free, otherwise an
+    # immediate `serve --background` sees "already running" and the old code keeps serving.
+    import time
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        if not is_running(cfg):
+            return True
+        time.sleep(0.2)
+    return False

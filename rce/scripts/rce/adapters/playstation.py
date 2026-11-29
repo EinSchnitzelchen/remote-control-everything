@@ -105,6 +105,9 @@ def ddp_search_all(bcast: str, wait: float = 3.0) -> list[dict[str, Any]]:
 
 class Adapter(BaseAdapter):
     name = "playstation"
+    setup_hint = "Console: Settings > System > Power Saving > Features Available in Rest Mode: 'Stay Connected to the Internet' and 'Enable Turning On PS from Network'."
+    ports = [997]
+    udp_ports = [987, 9302]
     label = "PlayStation 4/5"
     extra = "playstation"
     import_check = None               # status/wake/discover are pure stdlib; pyps4-2ndscreen only for standby/link

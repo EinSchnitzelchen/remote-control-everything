@@ -47,3 +47,13 @@ def test_resolve_by_number_ip_and_name(inventory: Inventory, make_device):
     assert inventory.resolve("desk") is b
     assert inventory.resolve("aa:aa:aa:aa:aa:01") is a
     assert inventory.resolve("nothing") is None
+
+
+def test_name_learned_from_vendor_account_survives_rescan(inventory: Inventory, make_device):
+    dev = inventory.merge(make_device(id="ewelink-1", name="eWeLink_10014a7dde"))
+    dev.extra["known_name"] = "Lichtschalter"
+    dev.name = "Lichtschalter"
+    merged = inventory.merge(make_device(id="ewelink-1", name="eWeLink_10014a7dde"))
+    assert merged.name == "Lichtschalter"
+    merged.extra["user_name"] = "Flur"                    # the user's own choice wins
+    assert inventory.merge(make_device(id="ewelink-1", name="eWeLink_10014a7dde")).name == "Flur"
