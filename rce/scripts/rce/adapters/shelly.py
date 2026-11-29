@@ -173,7 +173,8 @@ class Adapter(BaseAdapter):
         except PermissionError:
             return self._need_password()
         except Exception as exc:
-            return Result(False, f"cannot reach the Shelly ({type(exc).__name__}: {exc})")
+            return Result(False, f"cannot reach the Shelly ({type(exc).__name__}: {exc})",
+                          hint="Is it powered and on the same Wi-Fi? Check with 'rce show' that this really is a Shelly.")
 
     def _need_password(self) -> Result:
         return Result(False, "the Shelly asks for a password",
@@ -188,13 +189,15 @@ class Adapter(BaseAdapter):
         try:
             gen, auth = await self._connect()
         except Exception as exc:
-            return Result(False, f"cannot reach the Shelly ({type(exc).__name__}: {exc})")
+            return Result(False, f"cannot reach the Shelly ({type(exc).__name__}: {exc})",
+                          hint="Is it powered and on the same Wi-Fi? Check with 'rce show' that this really is a Shelly.")
         try:
             return await asyncio.wait_for(self._do(gen, auth, action, args), 20)
         except PermissionError:
             return self._need_password()
         except Exception as exc:
-            return Result(False, f"{type(exc).__name__}: {exc}")
+            return Result(False, f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__,
+                          hint="the Shelly did not answer as expected: check that it is on and reachable, then retry (rce status)")
 
     @staticmethod
     def _index(args: list[str], pos: int = 0) -> int:

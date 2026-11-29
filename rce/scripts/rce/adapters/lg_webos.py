@@ -55,6 +55,35 @@ class Adapter(BaseAdapter):
     extra = "lg_webos"
     import_check = "bscpylgtv"
     needs_pairing = True
+    api_contract = [
+        "await bscpylgtv:WebOsClient.create(_, client_key, storage, timeout_connect, connect_retry_attempts, "
+        "ping_interval, ping_timeout, states)",
+        "await bscpylgtv:WebOsClient.connect()",
+        "await bscpylgtv:WebOsClient.disconnect()",
+        "await bscpylgtv:WebOsClient.power_off()",
+        "await bscpylgtv:WebOsClient.set_volume(_)",
+        "await bscpylgtv:WebOsClient.volume_up()",
+        "await bscpylgtv:WebOsClient.volume_down()",
+        "await bscpylgtv:WebOsClient.set_mute(_)",
+        "await bscpylgtv:WebOsClient.set_input(_)",
+        "await bscpylgtv:WebOsClient.launch_app(_)",
+        "await bscpylgtv:WebOsClient.button(_, checkValid)",
+        "await bscpylgtv:WebOsClient.send_message(_)",
+        "await bscpylgtv:WebOsClient.play()",
+        "await bscpylgtv:WebOsClient.pause()",
+        "await bscpylgtv:WebOsClient.stop()",
+        "await bscpylgtv:WebOsClient.rewind()",
+        "await bscpylgtv:WebOsClient.fast_forward()",
+        "bscpylgtv:WebOsClient.client_key  #instance",
+        "bscpylgtv:WebOsClient.system_info",
+        "bscpylgtv:WebOsClient.current_appId",
+        "bscpylgtv:WebOsClient.apps",
+        "bscpylgtv:WebOsClient.inputs",
+        "bscpylgtv:WebOsClient.is_on",
+        "bscpylgtv:WebOsClient.power_state",
+        "bscpylgtv:WebOsClient.volume",
+        "bscpylgtv:WebOsClient.muted",
+    ]
 
     def capabilities(self) -> list[Action]:
         nav = [Action(k, f"Press {v}") for k, v in NAV.items()]

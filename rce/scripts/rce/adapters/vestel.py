@@ -46,6 +46,7 @@ class Adapter(BaseAdapter):
     label = "Vestel SmartCenter (Telefunken, Toshiba, JVC, Hitachi ...)"
     extra = None
     import_check = None
+    maturity = "verified"          # keys, DIAL apps, DLNA volume, standby + Wake-on-LAN on a Telefunken (Vestel MB211)
 
     def capabilities(self) -> list[Action]:
         nav = [Action(k, f"Remote key {k} ({code})") for k, code in KEYS.items()
@@ -222,7 +223,9 @@ class Adapter(BaseAdapter):
         if action == "on":
             if not await self._reachable():
                 if not self.device.mac:
-                    return Result(False, "TV is off and no MAC is known for Wake-on-LAN")
+                    return Result(False, "TV is off and no MAC is known for Wake-on-LAN",
+                                  hint="Switch the TV on once and run 'rce discover' so its MAC address is recorded; "
+                                       "after that 'on' can wake it.")
                 from .wol import Adapter as Wol
                 res = await Wol(self.device, self.inventory).do("wake", [])
                 res.message = "TV in deep standby; sent Wake-on-LAN. " + res.message

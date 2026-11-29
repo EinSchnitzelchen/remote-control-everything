@@ -39,6 +39,22 @@ class Adapter(BaseAdapter):
     extra = "androidtv_remote"
     import_check = "androidtvremote2"
     needs_pairing = True
+    api_contract = [
+        "androidtvremote2:AndroidTVRemote(_, _, _, _)",
+        "await androidtvremote2:AndroidTVRemote.async_generate_cert_if_missing()",
+        "await androidtvremote2:AndroidTVRemote.async_get_name_and_mac()",
+        "await androidtvremote2:AndroidTVRemote.async_start_pairing()",
+        "await androidtvremote2:AndroidTVRemote.async_finish_pairing(_)",
+        "await androidtvremote2:AndroidTVRemote.async_connect()",
+        "androidtvremote2:AndroidTVRemote.disconnect()",
+        "androidtvremote2:AndroidTVRemote.send_key_command(_)",
+        "androidtvremote2:AndroidTVRemote.send_launch_app_command(_)",
+        "androidtvremote2:AndroidTVRemote.send_text(_)",
+        "androidtvremote2:AndroidTVRemote.is_on",
+        "androidtvremote2:AndroidTVRemote.current_app",
+        "androidtvremote2:AndroidTVRemote.volume_info",
+        "androidtvremote2:AndroidTVRemote.device_info",
+    ]
 
     def capabilities(self) -> list[Action]:
         nav = [Action(k, f"Press {v}") for k, v in NAV_KEYS.items()]
@@ -168,4 +184,5 @@ def _connect_error(exc: Exception, device_id: str) -> Result:
         return Result(False, "the TV no longer accepts our certificate", hint=f"pair again: rce pair {device_id} --force")
     if "CannotConnect" in name or "ConnectionClosed" in name or "OSError" in name or "Timeout" in name:
         return Result(False, f"cannot reach the TV ({name})", hint="TV off or in deep standby? Try 'on' (Wake-on-LAN) first.")
-    return Result(False, f"{name}: {exc}")
+    return Result(False, f"unexpected reply from the TV ({name}: {exc})",
+                  hint="Is this really an Android TV / Google TV? Check with 'rce show'; if it is, pair again with --force.")

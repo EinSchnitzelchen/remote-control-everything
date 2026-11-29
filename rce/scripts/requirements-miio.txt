@@ -1,13 +1,13 @@
 # no-deps
-# python-miio depends on `netifaces`, which has no Windows wheels for current Python versions;
-# netifaces2 is a drop-in (same import name). Dependencies listed by hand, installed without resolution.
-python-miio>=0.5.12
-netifaces2>=0.0.20
+# Version ranges = what the adapter was written and contract-tested against (see tests/test_contracts.py).
+# python-miio (last stable 2022) depends on `netifaces`; netifaces2 is the drop-in. Exact version: unmaintained.
+python-miio==0.5.12
+netifaces2>=0.0.20,<0.1
 android_backup
 appdirs
-attrs
+attrs>=23
 click>=8
-construct>=2.10
+construct>=2.10,<3
 croniter
 python-dateutil
 cryptography>=35
@@ -16,4 +16,4 @@ micloud
 pytz
 PyYAML
 tqdm
-zeroconf
+zeroconf>=0.140,<1

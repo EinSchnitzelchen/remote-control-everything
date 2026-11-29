@@ -1,1 +1,2 @@
-async-upnp-client>=0.40
+# Version ranges = what the adapter was written and contract-tested against (see tests/test_contracts.py).
+async-upnp-client>=0.49,<0.50

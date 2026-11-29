@@ -75,6 +75,39 @@ def _linux() -> NetContext | None:
     return None
 
 
+def _darwin() -> NetContext | None:
+    """macOS: `route -n get default` names gateway and interface, `ifconfig <if>` the hex netmask."""
+    try:
+        route = subprocess.run(["route", "-n", "get", "default"], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return None
+    gw = iface = None
+    for line in route.splitlines():
+        key, _, value = line.strip().partition(":")
+        if key == "gateway":
+            gw = value.strip()
+        elif key == "interface":
+            iface = value.strip()
+    if not iface:
+        return None
+    try:
+        ifc = subprocess.run(["ifconfig", iface], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return None
+    for line in ifc.splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[0] == "inet" and parts[2] == "netmask":
+            mask = parts[3]
+            try:
+                prefix = bin(int(mask, 16)).count("1") if mask.startswith("0x") else \
+                    ipaddress.ip_network(f"0.0.0.0/{mask}").prefixlen
+                net = ipaddress.ip_interface(f"{parts[1]}/{prefix}").network
+            except ValueError:
+                continue
+            return NetContext(parts[1], net, gw, iface)
+    return None
+
+
 def _fallback() -> NetContext:
     local = _default_local_ip()
     return NetContext(local, ipaddress.ip_interface(f"{local}/24").network, None, None)
@@ -89,6 +122,8 @@ def detect(cidr: str | None = None) -> NetContext:
             ctx = _windows()
         elif system == "Linux":
             ctx = _linux()
+        elif system == "Darwin":
+            ctx = _darwin()
     except Exception:
         ctx = None
     if ctx is None:

@@ -40,6 +40,8 @@ class FakeTV:
         return self.device_properties
 
     async def update(self, get_running_apps=True, lazy=True):
+        if self.device_properties["manufacturer"] == "Amazon":     # real FireTVAsync.update returns 4 values
+            return ("playing", "com.netflix.ninja", ["com.netflix.ninja"] if get_running_apps else None, "HW1")
         return ("playing", "com.netflix.ninja", ["com.netflix.ninja"] if get_running_apps else None,
                 "hdmi", False, 0.4, "HW1")
 
@@ -171,6 +173,8 @@ def test_fire_tv_package_map(adapter):
     FakeTV.manufacturer = "Amazon"
     asyncio.run(adapter.do("launch", ["youtube"]))
     assert ("launch_app", "com.amazon.firetv.youtube") in FakeTV.instances[-1].calls
+    res = asyncio.run(adapter.status())          # FireTVAsync.update() has no volume / audio fields
+    assert res.ok and res.data["state"] == "playing" and res.data["volume"] is None and res.data["hdmi_input"] == "HW1"
 
 
 def test_unreachable_and_on_wol(adapter, monkeypatch):

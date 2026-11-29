@@ -57,6 +57,24 @@ class Adapter(BaseAdapter):
     import_check = "xbox.sg"
     needs_login = True
     login_key = "xbox"                  # index {"devices": [...]}; per console: device:<id>:xbox
+    api_contract = [
+        "xbox.sg.console:Console.__protocol__",
+        "await xbox.sg.console:Console.discover(addr, timeout, tries)",
+        "await xbox.sg.console:Console.power_on(_, addr, tries)",
+        "await xbox.sg.console:Console.connect()",
+        "await xbox.sg.console:Console.wait(_)",
+        "await xbox.sg.console:Console.power_off()",
+        "await xbox.sg.console:Console.disconnect()",
+        "xbox.sg.console:Console.anonymous_connection_allowed",
+        "xbox.sg.console:Console.connected",
+        "xbox.sg.console:Console.name  #instance",
+        "xbox.sg.console:Console.address  #instance",
+        "xbox.sg.console:Console.liveid  #instance",
+        "xbox.sg.console:Console.uuid  #instance",
+        "xbox.sg.console:Console.device_status",
+        "xbox.sg.console:Console.connection_state",
+        "xbox.sg.console:Console.pairing_state",
+    ]
 
     # ---- credentials ------------------------------------------------------------------
     def _login_key(self) -> str:

@@ -54,13 +54,48 @@ Rules that keep the CLI and SKILL.md honest:
   (old, unmaintained libraries), `dependency_missing()` reports it and the adapter is listed as
   unavailable; do not crash the registry.
 
+## The two safety nets every adapter needs
+
+Mock tests show the adapter agrees with itself. Two further layers check it against reality
+without a device; both are mandatory.
+
+**API contract** (`api_contract` on the class, syntax in `scripts/rce/contract.py`). List every
+symbol of the device library the adapter touches, written as it is called:
+
+```python
+api_contract = [
+    "androidtvremote2:AndroidTVRemote(_, _, _, _)",                        # constructor, 4 positional args
+    "await androidtvremote2:AndroidTVRemote.async_connect()",               # must be a coroutine
+    "androidtvremote2:AndroidTVRemote.send_key_command(_)",                 # must NOT be a coroutine
+    "pychromecast:get_chromecast_from_host(_, tries, timeout)",             # keyword names are checked
+    "pychromecast.controllers.media:MediaStatus.player_state  #instance",   # set in __init__
+]
+```
+
+`tests/test_contracts.py` verifies it by introspection against the installed library, and
+`rce doctor --deep` does the same on a user's machine. When a check fails, find out who is
+wrong by reading the library; never loosen an entry to make it pass.
+
+**Conformance case** (`tests/conformance/<name>.py`). Declares the ports the adapter talks to,
+read-only `SAFE_ACTIONS`, and a `prepare()` that fakes pairing/login so the connection code
+really runs. `tests/test_conformance.py` then drives the adapter with the real library against
+a target that refuses, one that answers nonsense, and (`pytest -m slow`) one that never answers.
+The rules: return a `Result`, never raise, stay inside the time budget, and on failure give a
+`hint` that tells the user what to do. `SAFE_ACTIONS` must be strictly read-only: the tests run
+against 127.0.0.1, which is the developer's own machine.
+
+Set `maturity = "verified"` only after the adapter worked on a real device, and say on which.
+
 ## Wiring
 
 1. `scripts/rce/adapters/__init__.py`: add `"<name>": "rce.adapters.<module>"` to `REGISTRY`.
 2. `scripts/rce/identify.py`: make sure a `ClassInfo` lists the adapter in `adapters=(...)`, with
    `needs_pairing` / `needs_login` matching the adapter. Add discovery rules there if HA's
    tables do not cover the device (see `fingerprints.md`).
-3. `scripts/requirements-<extra>.txt` when a package is needed.
+3. `scripts/requirements-<extra>.txt` when a package is needed. Give every library an upper
+   bound at the version you tested (`foo>=1.3,<2`, for 0.x libraries the next minor); unmaintained
+   libraries get an exact pin. The weekly CI job installs without bounds and tells you when a new
+   release still satisfies the contract and the bound can move.
 4. `tests/test_<name>.py`: unit tests with the library mocked (`monkeypatch`, fake classes).
    Cover `capabilities()`, at least one `do()` path, the not-paired / not-installed paths and
    the `confirm` flag for dangerous actions. Run `scripts/.venv/Scripts/python.exe -m pytest tests`.

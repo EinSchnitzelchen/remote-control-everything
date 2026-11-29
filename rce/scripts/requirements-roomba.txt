@@ -1,1 +1,2 @@
-roombapy>=1.8
+# Version ranges = what the adapter was written and contract-tested against (see tests/test_contracts.py).
+roombapy>=2.0,<3

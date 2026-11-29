@@ -22,6 +22,41 @@ class Adapter(BaseAdapter):
     label = "Google Cast"
     extra = "cast"
     import_check = "pychromecast"
+    maturity = "verified"          # status, volume, mute on a MagentaTV ONE and a Sony Bravia
+    api_contract = [
+        "pychromecast:get_chromecast_from_host(_, tries, timeout)",
+        "pychromecast:Chromecast.wait(timeout)",
+        "pychromecast:Chromecast.disconnect()",
+        "pychromecast:Chromecast.start_app(_)",
+        "pychromecast:Chromecast.quit_app()",
+        "pychromecast:Chromecast.volume_up()",
+        "pychromecast:Chromecast.volume_down()",
+        "pychromecast:Chromecast.register_handler(_)",
+        "pychromecast:Chromecast.app_display_name",
+        "pychromecast:Chromecast.app_id",
+        "pychromecast:Chromecast.is_idle",
+        "pychromecast:Chromecast.media_controller  #instance",
+        "pychromecast:Chromecast.socket_client  #instance",
+        "pychromecast.socket_client:SocketClient.receiver_controller  #instance",
+        "pychromecast.controllers.receiver:ReceiverController.status  #instance",
+        "pychromecast.controllers.receiver:ReceiverController.set_volume(_)",
+        "pychromecast.controllers.receiver:ReceiverController.set_volume_muted(_)",
+        "pychromecast.controllers.receiver:CastStatus.volume_level",
+        "pychromecast.controllers.receiver:CastStatus.volume_muted",
+        "pychromecast.controllers.media:MediaController.status  #instance",
+        "pychromecast.controllers.media:MediaController.play_media(_, _)",
+        "pychromecast.controllers.media:MediaController.block_until_active(timeout)",
+        "pychromecast.controllers.media:MediaController.play()",
+        "pychromecast.controllers.media:MediaController.pause()",
+        "pychromecast.controllers.media:MediaController.stop()",
+        "pychromecast.controllers.media:MediaController.seek(_)",
+        "pychromecast.controllers.media:MediaStatus.player_state  #instance",
+        "pychromecast.controllers.media:MediaStatus.title",
+        "pychromecast.controllers.media:MediaStatus.content_id  #instance",
+        "pychromecast.controllers.media:MediaStatus.current_time  #instance",
+        "pychromecast.controllers.youtube:YouTubeController()",
+        "pychromecast.controllers.youtube:YouTubeController.play_video(_)",
+    ]
 
     def capabilities(self) -> list[Action]:
         return [
@@ -76,8 +111,22 @@ class Adapter(BaseAdapter):
         }
 
     # ---- actions ----------------------------------------------------------------------
+    async def _connect_or_result(self):
+        """Returns (cast, None) or (None, Result) - never raises for an unreachable or foreign device."""
+        try:
+            return await self._connect(), None
+        except Exception as exc:
+            name = type(exc).__name__
+            if isinstance(exc, RuntimeError) and "device id" in str(exc):
+                return None, Result(False, "this device does not answer like a Cast device",
+                                    hint="Check with 'rce show' what it is; Cast needs ports 8008/8009.")
+            return None, Result(False, f"cannot reach the Cast device ({name})",
+                                hint="Is it powered on and in the same network? Cast does not cross subnets or guest Wi-Fi.")
+
     async def status(self) -> Result:
-        cast = await self._connect()
+        cast, err = await self._connect_or_result()
+        if err:
+            return err
         try:
             return Result(True, "ok", self._status(cast))
         finally:
@@ -88,7 +137,9 @@ class Adapter(BaseAdapter):
             return await self.status()
         if self.action(action) is None:
             return self.unknown_action(action)
-        cast = await self._connect()
+        cast, err = await self._connect_or_result()
+        if err:
+            return err
         loop = asyncio.get_running_loop()
         try:
             return await loop.run_in_executor(None, self._do_sync, cast, action, args)

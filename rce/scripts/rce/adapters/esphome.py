@@ -27,6 +27,37 @@ class Adapter(BaseAdapter):
     needs_pairing = False
     needs_login = True
     login_key = None             # per device: see secret_key (the CLI's class-level check is skipped)
+    api_contract = [
+        "aioesphomeapi:APIClient(_, _, _, client_info, noise_psk)",
+        "await aioesphomeapi:APIClient.connect(login)",
+        "await aioesphomeapi:APIClient.device_info()",
+        "await aioesphomeapi:APIClient.disconnect(force)",
+        "await aioesphomeapi:APIClient.list_entities_services()",
+        "aioesphomeapi:APIClient.subscribe_states(_)",
+        "aioesphomeapi:APIClient.light_command(_, state, brightness)",
+        "aioesphomeapi:APIClient.cover_command(_, stop)",
+        "aioesphomeapi:APIClient.cover_command(_, position)",
+        "aioesphomeapi:APIClient.button_command(_)",
+        "aioesphomeapi:APIClient.switch_command(_, _)",
+        "aioesphomeapi:APIClient.fan_command(_, state)",
+        "aioesphomeapi:DeviceInfo.name",
+        "aioesphomeapi:DeviceInfo.friendly_name",
+        "aioesphomeapi:DeviceInfo.model",
+        "aioesphomeapi:DeviceInfo.mac_address",
+        "aioesphomeapi:DeviceInfo.esphome_version",
+        "aioesphomeapi:DeviceInfo.project_name",
+        "aioesphomeapi:EntityInfo.key",
+        "aioesphomeapi:EntityInfo.name",
+        "aioesphomeapi:EntityInfo.object_id",
+        "aioesphomeapi:SensorInfo.unit_of_measurement",
+        "aioesphomeapi:EntityState.key",
+        "aioesphomeapi:LightState.state",
+        "aioesphomeapi:LightState.brightness",
+        "aioesphomeapi:CoverState.position",
+        "aioesphomeapi:CoverState.current_operation",
+        "aioesphomeapi:SensorState.state",
+        "aioesphomeapi:SensorState.missing_state",
+    ]
 
     @property
     def secret_key(self) -> str:
@@ -90,7 +121,7 @@ class Adapter(BaseAdapter):
             info = await asyncio.wait_for(client.device_info(), TIMEOUT)
             return {"name": info.name, "esphome_version": info.esphome_version}
         finally:
-            await client.disconnect(force=True)
+            await self._disconnect(client)
 
     # ---- connection -------------------------------------------------------------------
     def _client(self, key: str | None):
@@ -103,7 +134,11 @@ class Adapter(BaseAdapter):
         if stored is None:
             raise PermissionError("no key")
         client = self._client(stored.get("noise_psk"))
-        await asyncio.wait_for(client.connect(login=True), TIMEOUT)
+        try:
+            await asyncio.wait_for(client.connect(login=True), TIMEOUT)
+        except BaseException:
+            await self._disconnect(client)
+            raise
         return client
 
     def _error(self, exc: Exception) -> Result:
@@ -116,7 +151,17 @@ class Adapter(BaseAdapter):
                           hint=f"re-enter the key: rce login esphome  (device id {self.device.id})")
         if "Timeout" in name or "Socket" in name or "Resolve" in name or "Connection" in name or "OSError" in name:
             return Result(False, f"cannot reach the device ({name})", hint="device powered and on this network?")
-        return Result(False, f"{name}: {exc}")
+        detail = f"{name}: {exc}" if str(exc) else name
+        return Result(False, detail,
+                      hint="is this an ESPHome device with the native API (port 6053) enabled? check the key with: "
+                           f"rce login esphome  (device id {self.device.id})")
+
+    @staticmethod
+    async def _disconnect(client) -> None:
+        try:
+            await asyncio.wait_for(client.disconnect(force=True), 5)
+        except Exception:
+            pass
 
     async def _snapshot(self, client, want_states: bool = True) -> tuple[dict, list, dict]:
         info = await asyncio.wait_for(client.device_info(), TIMEOUT)
@@ -180,8 +225,10 @@ class Adapter(BaseAdapter):
                 "name": info.name, "friendly_name": info.friendly_name, "model": info.model, "mac": info.mac_address,
                 "esphome_version": info.esphome_version, "project": info.project_name,
                 "entities": [self._entity_dict(e, states) for e in entities]})
+        except Exception as exc:
+            return self._error(exc)
         finally:
-            await client.disconnect(force=True)
+            await self._disconnect(client)
 
     async def do(self, action: str, args: list[str]) -> Result:
         if action == "status":
@@ -194,8 +241,10 @@ class Adapter(BaseAdapter):
             return self._error(exc)
         try:
             return await asyncio.wait_for(self._do(client, action, args), 25)
+        except Exception as exc:
+            return self._error(exc)
         finally:
-            await client.disconnect(force=True)
+            await self._disconnect(client)
 
     async def _do(self, client, action: str, args: list[str]) -> Result:
         info, entities, states = await self._snapshot(client)

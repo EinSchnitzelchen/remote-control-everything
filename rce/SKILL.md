@@ -150,6 +150,15 @@ probe further than the scanner already did without asking.
   `references/protocols.md`, column "risk"). Tell the user the adapter is degraded to
   detection-only and what the manual route is.
 - `python scripts/rce.py doctor` prints Python, network, package and keyring status.
+  `doctor --deep` additionally checks every adapter's library against the adapter's API contract
+  and reports `INCOMPATIBLE` with the exact symbols when an installed library version no longer
+  fits. Run it whenever an adapter fails with an unexpected error (AttributeError, TypeError,
+  ImportError) before trying anything else, and tell the user what it found.
+- **Maturity.** `capabilities` shows `maturity` per adapter: `verified` (exercised on a real
+  device), `replay` (tested against recorded device traffic) or `mock` (unit tests only). Say so
+  honestly when a `mock` adapter is used for the first time ("this adapter has not been tried
+  on a real device yet"), and treat its first failure as a finding to report, not as user error.
+- On macOS and Linux the interpreter is usually `python3` instead of `python`.
 
 ## Where to look next
 

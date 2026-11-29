@@ -42,6 +42,18 @@ class Adapter(BaseAdapter):
     extra = "samsung_tizen"
     import_check = "samsungtvws"
     needs_pairing = True
+    api_contract = [
+        "samsungtvws.async_remote:SamsungTVWSAsyncRemote(_, token, token_file, port, timeout, key_press_delay, name)",
+        "await samsungtvws.async_remote:SamsungTVWSAsyncRemote.start_listening()",
+        "await samsungtvws.async_remote:SamsungTVWSAsyncRemote.close()",
+        "await samsungtvws.async_remote:SamsungTVWSAsyncRemote.send_command(_)",
+        "await samsungtvws.async_remote:SamsungTVWSAsyncRemote.app_list()",
+        "samsungtvws.async_remote:SamsungTVWSAsyncRemote.token  #instance",
+        "samsungtvws.async_rest:SamsungTVAsyncRest(_, session, port, timeout)",
+        "await samsungtvws.async_rest:SamsungTVAsyncRest.rest_device_info()",
+        "samsungtvws.remote:SendRemoteKey.click(_)",
+        "samsungtvws.remote:ChannelEmitCommand.launch_app(_, _)",
+    ]
 
     def capabilities(self) -> list[Action]:
         keys = [Action(k, f"Press {v}") for k, v in KEYS.items()]

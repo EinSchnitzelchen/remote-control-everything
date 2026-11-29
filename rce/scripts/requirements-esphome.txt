@@ -1,1 +1,2 @@
-aioesphomeapi>=30
+# Version ranges = what the adapter was written and contract-tested against (see tests/test_contracts.py).
+aioesphomeapi>=46,<47

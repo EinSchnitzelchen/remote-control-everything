@@ -18,6 +18,41 @@ class Adapter(BaseAdapter):
     label = "Sonos"
     extra = "sonos"
     import_check = "soco"
+    api_contract = [
+        "soco:SoCo(_)",
+        "soco.core:SoCo.group",
+        "soco.core:SoCo.volume",
+        "soco.core:SoCo.mute",
+        "soco.core:SoCo.player_name",
+        "soco.core:SoCo.all_zones",
+        "soco.core:SoCo.music_library  #instance",
+        "soco.core:SoCo.play()",
+        "soco.core:SoCo.pause()",
+        "soco.core:SoCo.stop()",
+        "soco.core:SoCo.next()",
+        "soco.core:SoCo.previous()",
+        "soco.core:SoCo.play_uri(_, title)",
+        "soco.core:SoCo.play_uri(_, meta, title)",
+        "soco.core:SoCo.join(_)",
+        "soco.core:SoCo.unjoin()",
+        "soco.core:SoCo.partymode()",
+        "soco.core:SoCo.set_sleep_timer(_)",
+        "soco.core:SoCo.get_sleep_timer()",
+        "soco.core:SoCo.get_queue(_, _)",
+        "soco.core:SoCo.get_current_transport_info()",
+        "soco.core:SoCo.get_current_track_info()",
+        "soco.groups:ZoneGroup.coordinator  #instance",
+        "soco.groups:ZoneGroup.members  #instance",
+        "soco.music_library:MusicLibrary.get_sonos_favorites()",
+        "soco.data_structures:DidlFavorite.title  #instance",
+        "soco.data_structures:DidlFavorite.reference",
+        # DidlFavorite.resource_meta_data exists (it is created from DidlFavorite._translation["resource_meta_data"]),
+        # but the contract checker cannot see attributes that are set dynamically, so it has no entry.
+        "soco.data_structures:DidlFavorite._translation",
+        "soco.data_structures:DidlFavorite.get_uri()",
+        "soco.data_structures:DidlObject.resources  #instance",
+        "soco.data_structures:DidlResource.uri  #instance",
+    ]
 
     def capabilities(self) -> list[Action]:
         return [
@@ -84,8 +119,8 @@ class Adapter(BaseAdapter):
             return await self.status()
         if self.action(action) is None:
             return self.unknown_action(action)
-        zone = self._zone()
         try:
+            zone = self._zone()
             return await self._run(self._do_sync, zone, action, args)
         except Exception as exc:
             return Result(False, f"{type(exc).__name__}: {exc}", hint="is the speaker powered and on the network?")

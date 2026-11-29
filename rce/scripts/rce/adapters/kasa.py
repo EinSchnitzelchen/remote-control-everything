@@ -23,6 +23,43 @@ class Adapter(BaseAdapter):
     import_check = "kasa"
     needs_login = True
     login_key = "kasa"
+    api_contract = [
+        "kasa:Credentials(_, _)",
+        "await kasa:Discover.discover_single(_, credentials, timeout, discovery_timeout)",
+        "kasa:Module.Light",
+        "kasa:Module.Energy",
+        "kasa:Module.Led",
+        "await kasa:Device.update()",
+        "await kasa:Device.disconnect()",
+        "await kasa:Device.turn_on()",
+        "await kasa:Device.turn_off()",
+        "kasa:Device.alias",
+        "kasa:Device.model",
+        "kasa:Device.device_type",
+        "kasa:Device.is_on",
+        "kasa:Device.mac",
+        "kasa:Device.modules",
+        "kasa:Device.children",
+        "kasa:Device.device_id",
+        "kasa:Module.has_feature(_)",
+        "kasa.interfaces:Light.brightness",
+        "kasa.interfaces:Light.color_temp",
+        "kasa.interfaces:Light.hsv",
+        "await kasa.interfaces:Light.set_brightness(_)",
+        "await kasa.interfaces:Light.set_hsv(_, _, _)",
+        "await kasa.interfaces:Light.set_color_temp(_)",
+        "kasa.interfaces:Energy.current_consumption",
+        "kasa.interfaces:Energy.consumption_today",
+        "kasa.interfaces:Energy.consumption_this_month",
+        "kasa.interfaces:Energy.consumption_total",
+        "kasa.interfaces:Energy.voltage",
+        "kasa.interfaces:Energy.current",
+        "kasa.interfaces:Led.led",
+        "await kasa.interfaces:Led.set_led(_)",
+        "kasa.interfaces.light:HSV.hue",
+        "kasa.interfaces.light:HSV.saturation",
+        "kasa.interfaces.light:HSV.value",
+    ]
 
     def capabilities(self) -> list[Action]:
         return [
@@ -92,7 +129,7 @@ class Adapter(BaseAdapter):
         try:
             await asyncio.wait_for(dev.update(), TIMEOUT)
         except Exception:
-            await dev.disconnect()
+            await self._disconnect(dev)
             raise
         return dev
 
@@ -102,10 +139,19 @@ class Adapter(BaseAdapter):
             return Result(False, "the device needs the TP-Link account credentials",
                           hint="ask the user to run: rce login kasa   (then retry)")
         if "Unsupported" in name:
-            return Result(False, f"python-kasa does not support this device yet ({exc})")
+            return Result(False, f"python-kasa does not support this device yet ({exc})",
+                          hint="update python-kasa (rce setup kasa) or use the vendor app for this model")
         if "Timeout" in name or "Connection" in name or "OSError" in name or "Kasa" in name:
             return Result(False, f"cannot reach the device ({name}: {exc})", hint="device powered and on this network?")
-        return Result(False, f"{name}: {exc}")
+        return Result(False, f"{name}: {exc}" if str(exc) else name,
+                      hint="is this really a Kasa/Tapo device, powered and reachable? try: rce show " + self.device.id)
+
+    @staticmethod
+    async def _disconnect(dev) -> None:
+        try:
+            await asyncio.wait_for(dev.disconnect(), 5)
+        except Exception:
+            pass
 
     # ---- state ------------------------------------------------------------------------
     def _state(self, dev) -> dict:
@@ -140,8 +186,10 @@ class Adapter(BaseAdapter):
             return self._error(exc)
         try:
             return Result(True, "ok", self._state(dev))
+        except Exception as exc:
+            return self._error(exc)
         finally:
-            await dev.disconnect()
+            await self._disconnect(dev)
 
     # ---- actions ----------------------------------------------------------------------
     async def do(self, action: str, args: list[str]) -> Result:
@@ -158,7 +206,7 @@ class Adapter(BaseAdapter):
         except Exception as exc:
             return self._error(exc)
         finally:
-            await dev.disconnect()
+            await self._disconnect(dev)
 
     async def _do(self, dev, action: str, args: list[str]) -> Result:
         from kasa import Module

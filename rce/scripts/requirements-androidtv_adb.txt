@@ -1,1 +1,2 @@
-androidtv[async]>=0.0.70
+# Version ranges = what the adapter was written and contract-tested against (see tests/test_contracts.py).
+androidtv[async]>=0.0.75,<0.1

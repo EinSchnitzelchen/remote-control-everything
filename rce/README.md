@@ -112,11 +112,28 @@ rce/
 └── evals/                   skill test prompts (claude plugin eval format)
 ```
 
+## How it is tested
+
+Most adapters have never met their device, so the tests are layered to catch what mocks cannot:
+
+| Layer | What it proves | Where |
+|---|---|---|
+| Unit tests | the adapter's logic, with the library mocked | `tests/test_<adapter>.py` |
+| API contracts | every library symbol the adapter uses exists with that call shape in the *installed* version | `tests/test_contracts.py`, `rce doctor --deep` |
+| Conformance | with the real library: no crash, no hang, a helpful hint when the device refuses, answers nonsense or stays silent | `tests/test_conformance.py` |
+| Platform paths | macOS and Linux branches of discovery, network detection and autostart, fed with captured command output | `tests/test_platforms.py` |
+| CI matrix | all of the above on Windows, macOS, Linux with Python 3.11-3.13; weekly against the newest library releases | `.github/workflows/ci.yml` |
+
+Each adapter carries a `maturity` (`verified` on a real device, `replay`, or `mock`), shown by
+`rce capabilities`. Verified so far: Vestel TVs (Telefunken), Google Cast, DLNA volume,
+Wake-on-LAN.
+
 ## Contributing
 
 `references/adding-an-adapter.md` explains the adapter contract and the test expectations.
-Run the tests with `scripts/.venv/Scripts/python.exe -m pytest tests` (after
-`python scripts/bootstrap.py dev`).
+Run the tests with `python scripts/bootstrap.py dev --all`, then
+`<venv python> -m pytest` (`python scripts/bootstrap.py --print-python` prints the interpreter);
+add `-m "slow or not slow"` for the timeout tests.
 
 ## License
 

@@ -29,6 +29,39 @@ class Adapter(BaseAdapter):
     label = "Denon / Marantz receiver"
     extra = "denon"
     import_check = "denonavr"
+    api_contract = [
+        "denonavr:DenonAVR(_, timeout)",
+        "await denonavr:DenonAVR.async_setup()",
+        "await denonavr:DenonAVR.async_update()",
+        "await denonavr:DenonAVR.async_power_on()",
+        "await denonavr:DenonAVR.async_power_off()",
+        "await denonavr:DenonAVR.async_set_volume(_)",
+        "await denonavr:DenonAVR.async_mute(_)",
+        "await denonavr:DenonAVR.async_set_input_func(_)",
+        "await denonavr:DenonAVR.async_set_sound_mode(_)",
+        "await denonavr:DenonAVR.async_volume_up()",
+        "await denonavr:DenonAVR.async_volume_down()",
+        "await denonavr:DenonAVR.async_play()",
+        "await denonavr:DenonAVR.async_pause()",
+        "await denonavr:DenonAVR.async_next_track()",
+        "await denonavr:DenonAVR.async_previous_track()",
+        "denonavr:DenonAVR.power",
+        "denonavr:DenonAVR.volume",
+        "denonavr:DenonAVR.muted",
+        "denonavr:DenonAVR.input_func",
+        "denonavr:DenonAVR.input_func_list",
+        "denonavr:DenonAVR.sound_mode",
+        "denonavr:DenonAVR.sound_mode_list",
+        "denonavr:DenonAVR.support_sound_mode",
+        "denonavr:DenonAVR.state",
+        "denonavr:DenonAVR.title",
+        "denonavr:DenonAVR.artist",
+        "denonavr:DenonAVR.album",
+        "denonavr:DenonAVR.station",
+        "denonavr:DenonAVR.name",
+        "denonavr:DenonAVR.model_name",
+        "denonavr:DenonAVR.manufacturer",
+    ]
 
     def capabilities(self) -> list[Action]:
         return [

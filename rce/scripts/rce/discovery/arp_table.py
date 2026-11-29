@@ -8,12 +8,17 @@ import subprocess
 
 from ..models import Host
 
-_MAC = re.compile(r"([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}")
+# macOS prints MAC octets without leading zeros ("0:1c:b3:9:85:15"), so accept 1-2 hex digits.
+_MAC = re.compile(r"(?<![0-9a-fA-F:.-])[0-9a-fA-F]{1,2}(?:[:-][0-9a-fA-F]{1,2}){5}(?![0-9a-fA-F:-])")
 _IP = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
 
 
 def normalize_mac(mac: str) -> str:
-    return mac.lower().replace("-", ":")
+    """Lower case, colon separated, every octet two digits."""
+    parts = re.split(r"[:-]", mac.strip().lower())
+    if len(parts) != 6:
+        return mac.lower().replace("-", ":")
+    return ":".join(p.zfill(2) for p in parts)
 
 
 def is_randomized(mac: str) -> bool:
@@ -38,9 +43,9 @@ def read() -> dict[str, str]:
         if not ip_m or not mac_m:
             continue
         mac = normalize_mac(mac_m.group(0))
-        if mac == "ff:ff:ff:ff:ff:ff" or mac.startswith("01:00:5e"):
+        if mac in ("ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00") or mac.startswith(("01:00:5e", "33:33")):
             continue
-        if system == "Linux" and "FAILED" in line:
+        if any(word in line for word in ("FAILED", "INCOMPLETE", "(incomplete)")):
             continue
         table[ip_m.group(1)] = mac
     return table

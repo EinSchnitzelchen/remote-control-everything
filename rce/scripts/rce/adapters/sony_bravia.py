@@ -40,6 +40,33 @@ class Adapter(BaseAdapter):
     needs_login = True
     # Class-level key is an index of logged-in TVs; the PSK itself lives under device:<id>:sony_bravia.
     login_key = "sony_bravia"
+    api_contract = [
+        "pybravia:BraviaClient(_, mac)",
+        "await pybravia:BraviaClient.connect(psk)",
+        "await pybravia:BraviaClient.disconnect()",
+        "await pybravia:BraviaClient.get_system_info()",
+        "await pybravia:BraviaClient.get_power_status()",
+        "await pybravia:BraviaClient.get_volume_info()",
+        "await pybravia:BraviaClient.get_playing_info()",
+        "await pybravia:BraviaClient.turn_on()",
+        "await pybravia:BraviaClient.turn_off()",
+        "await pybravia:BraviaClient.volume_level(_)",
+        "await pybravia:BraviaClient.volume_up()",
+        "await pybravia:BraviaClient.volume_down()",
+        "await pybravia:BraviaClient.volume_mute(_)",
+        "await pybravia:BraviaClient.get_external_status()",
+        "await pybravia:BraviaClient.set_play_content(_)",
+        "await pybravia:BraviaClient.get_app_list()",
+        "await pybravia:BraviaClient.set_active_app(_)",
+        "await pybravia:BraviaClient.get_command_list()",
+        "await pybravia:BraviaClient.send_command(_)",
+        "await pybravia:BraviaClient.play()",
+        "await pybravia:BraviaClient.pause()",
+        "await pybravia:BraviaClient.stop()",
+        "pybravia:BraviaAuthError",
+        "pybravia:BraviaTurnedOff",
+        "pybravia:BraviaNotSupported",
+    ]
 
     def __init__(self, device, inventory):
         super().__init__(device, inventory)
@@ -134,7 +161,11 @@ class Adapter(BaseAdapter):
             raise PermissionError("no PSK")
         from pybravia import BraviaClient
         client = BraviaClient(self.device.ip, mac=self.device.mac)
-        await asyncio.wait_for(client.connect(psk=psk), 10)
+        try:
+            await asyncio.wait_for(client.connect(psk=psk), 10)
+        except BaseException:
+            await _quiet_disconnect(client)          # do not leak the aiohttp session of a failed connect
+            raise
         return client
 
     async def _state(self, client) -> dict:
@@ -293,6 +324,13 @@ class Adapter(BaseAdapter):
             return Result(False, "this TV does not support the Sony REST API", hint="try the androidtv_remote adapter")
         return Result(False, f"cannot reach the TV ({name})",
                       hint="TV off or IP control disabled? Try 'on' (Wake-on-LAN) first.")
+
+
+async def _quiet_disconnect(client) -> None:
+    try:
+        await asyncio.wait_for(client.disconnect(), 5)
+    except Exception:
+        pass
 
 
 def _int(value):

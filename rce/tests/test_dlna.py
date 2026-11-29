@@ -58,7 +58,7 @@ class FakeDmr:
     async def async_update(self, do_ping=True):
         self.updates += 1
 
-    def construct_play_media_metadata(self, media_url, media_title, **kw):
+    async def construct_play_media_metadata(self, media_url, media_title, **kw):
         return f"<DIDL>{media_title}</DIDL>"
 
     async def async_set_transport_uri(self, media_url, media_title, meta_data=None):

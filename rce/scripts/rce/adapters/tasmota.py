@@ -144,7 +144,8 @@ class Adapter(BaseAdapter):
         except PermissionError:
             return self._need_password()
         except Exception as exc:
-            return Result(False, f"{type(exc).__name__}: {exc}")
+            return Result(False, f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__,
+                          hint="the device did not answer as expected: check that it is on and reachable, then retry (rce status)")
 
     async def _do(self, action: str, args: list[str]) -> Result:
         if action in ("on", "off", "toggle"):

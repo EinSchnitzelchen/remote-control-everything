@@ -78,6 +78,11 @@ class BaseAdapter:
     needs_pairing: bool = False
     needs_login: bool = False
     login_key: str | None = None      # secrets key for `rce login <adapter>`
+    # Library symbols this adapter relies on, in the syntax of rce/contract.py. Checked against
+    # the installed library by tests/test_contracts.py and by `rce doctor --deep`.
+    api_contract: list[str] = []
+    # verified = exercised on a real device; replay = against recorded device traffic; mock = unit tests only
+    maturity: str = "mock"
 
     def __init__(self, device: Device, inventory: Inventory):
         self.device = device

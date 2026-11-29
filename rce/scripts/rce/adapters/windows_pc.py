@@ -37,6 +37,15 @@ class Adapter(BaseAdapter):
     import_check = "winrm"
     needs_login = True
     login_key = "windows_pc"            # index {"devices": [...]}; per host: device:<id>:windows
+    api_contract = [
+        "winrm:Session(_, auth, transport, read_timeout_sec, operation_timeout_sec)",
+        "winrm:Session(_, auth, transport, read_timeout_sec, operation_timeout_sec, server_cert_validation)",
+        "winrm:Session.run_cmd(_)",
+        "winrm:Session.run_ps(_)",
+        "winrm:Response.status_code  #instance",
+        "winrm:Response.std_out  #instance",
+        "winrm:Response.std_err  #instance",
+    ]
 
     # ---- credentials ------------------------------------------------------------------
     def _login_key(self) -> str:

@@ -9,7 +9,7 @@
     rce pair <device> [--adapter X] [--pin 123456] [--status] [--cancel] [--force]
     rce login <adapter>                     # interactive; run it in YOUR terminal, never via Claude
     rce do <device> <action> [args ...] [--adapter X] [--yes]
-    rce rename <device> <name> | rce forget <device> | rce doctor
+    rce rename <device> <name> | rce forget <device> | rce doctor [--deep]
     rce serve [--background] [--install|--uninstall|--url|--stop]   # phone web remote
 
 Output is JSON whenever stdout is not a terminal (that is what Claude reads); add --json to force it.
@@ -139,12 +139,22 @@ def cmd_capabilities(args) -> int:
 
 def cmd_setup(args) -> int:
     import bootstrap
-    done, missing = [], []
+    done, missing, failed = [], [], []
     for extra in args.extras:
-        (done if bootstrap.install_extra(extra) else missing).append(extra)
-    out({"ok": not missing, "installed": done, "unknown": missing},
-        f"installed: {', '.join(done) or '-'}" + (f"  unknown: {', '.join(missing)}" if missing else ""))
-    return 0 if not missing else 1
+        try:
+            (done if bootstrap.install_extra(extra) else missing).append(extra)
+        except bootstrap.InstallError as exc:
+            failed.append({"extra": extra, "message": str(exc).splitlines()[0],
+                           "detail": "\n".join(str(exc).splitlines()[-3:]), "hint": exc.hint})
+    ok = not missing and not failed
+    human = f"installed: {', '.join(done) or '-'}"
+    if missing:
+        human += f"\nunknown: {', '.join(missing)}  (known: {', '.join(bootstrap.available_extras())})"
+    for f in failed:
+        human += f"\nFAILED {f['extra']}: {f['hint'] or f['detail']}"
+    out({"ok": ok, "installed": done, "unknown": missing, "failed": failed,
+         "hint": None if ok else "the adapter stays listed but unavailable; other adapters are not affected"}, human)
+    return 0 if ok else 1
 
 
 def _pick_pairing_adapter(dev, inv, wanted: str | None):
@@ -351,8 +361,54 @@ def cmd_doctor(args) -> int:
         report["keyring_backend"] = type(keyring.get_keyring()).__name__
     except Exception as exc:
         report["keyring_backend"] = f"unavailable ({type(exc).__name__})"
-    out(report, "\n".join(f"{k:>16}: {v}" for k, v in report.items()))
+    human = "\n".join(f"{k:>16}: {v}" for k, v in report.items())
+    if getattr(args, "deep", False):
+        report["adapters"] = _adapter_health()
+        human += "\n\nadapters (library installed / contract against the installed version / maturity):"
+        for a in report["adapters"]:
+            state = "not installed" if not a["installed"] else \
+                ("compatible" if a["compatible"] else f"INCOMPATIBLE ({len(a['mismatches'])} symbols)")
+            human += f"\n  {a['adapter']:<18} {a.get('version') or '-':<10} {state:<28} {a['maturity']}"
+            for m in a["mismatches"][:3]:
+                human += f"\n      {m['entry']}  ->  {m['detail']}"
+    out(report, human)
     return 0
+
+
+def _adapter_health() -> list[dict]:
+    """Per adapter: is its library installed, which version, and does it still match the adapter's contract?"""
+    from importlib import metadata
+    from rce import contract
+    from rce.adapters import REGISTRY, load
+    rows = []
+    for name in sorted(REGISTRY):
+        row = {"adapter": name, "installed": True, "compatible": True, "mismatches": [], "version": None,
+               "maturity": "mock"}
+        try:
+            cls = load(name)
+        except Exception as exc:
+            row.update(installed=False, compatible=False,
+                       mismatches=[{"entry": "import", "detail": f"{type(exc).__name__}: {exc}"}])
+            rows.append(row)
+            continue
+        row["maturity"] = cls.maturity
+        if cls.dependency_missing():
+            row.update(installed=False, compatible=False, install=f"rce setup {cls.extra or name}")
+            rows.append(row)
+            continue
+        if cls.import_check:
+            root = cls.import_check.split(".")[0]
+            try:
+                dists = metadata.packages_distributions().get(root) or []
+                row["version"] = metadata.version(dists[0]) if dists else None
+            except Exception:
+                pass
+        summary = contract.summarize(contract.check_adapter(cls))
+        row["compatible"] = not summary["missing"]
+        row["mismatches"] = summary["missing"]
+        row["checked_symbols"] = summary["total"]
+        rows.append(row)
+    return rows
 
 
 # ---- parser -------------------------------------------------------------------------------
@@ -419,7 +475,10 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("device")
     f.set_defaults(func=cmd_forget)
 
-    sub.add_parser("doctor", help="environment check").set_defaults(func=cmd_doctor)
+    dr = sub.add_parser("doctor", help="environment check")
+    dr.add_argument("--deep", action="store_true",
+                    help="also check every adapter's library against its API contract")
+    dr.set_defaults(func=cmd_doctor)
 
     sv = sub.add_parser("serve", help="web remote for phones on the same network")
     sv.add_argument("--port", type=int, help=f"listen port (default {8765})")

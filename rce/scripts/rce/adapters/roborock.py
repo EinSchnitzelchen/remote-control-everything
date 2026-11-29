@@ -24,6 +24,77 @@ class Adapter(BaseAdapter):
     import_check = "roborock"
     needs_login = True
     login_key = "roborock"
+    # Several of these modules are semi-internal (roborock.devices.*, v1_protocol): they are exactly
+    # what a python-roborock upgrade is most likely to break, so every one is listed.
+    api_contract = [
+        # account login (rce login roborock)
+        "roborock.web_api:RoborockApiClient(_)",
+        "await roborock.web_api:RoborockApiClient.pass_login(_)",
+        "await roborock.web_api:RoborockApiClient.request_code()",
+        "await roborock.web_api:RoborockApiClient.code_login(_)",
+        "await roborock.web_api:RoborockApiClient.get_home_data_v3(_)",
+        "await roborock.web_api:RoborockApiClient.get_home_data_v2(_)",
+        "await roborock.web_api:RoborockApiClient.get_home_data(_)",
+        "roborock.web_api:RoborockApiClient.base_url  #instance",
+        "roborock.data:UserData.as_dict()",
+        "roborock.data:UserData.from_dict(_)",
+        "roborock.data:HomeData.products",
+        "roborock.data:HomeData.devices",
+        "roborock.data:HomeData.received_devices",
+        "roborock.data:HomeData.rooms",
+        "roborock.data:HomeDataProduct.id",
+        "roborock.data:HomeDataProduct.model",
+        "roborock.data:HomeDataDevice.duid",
+        "roborock.data:HomeDataDevice.name",
+        "roborock.data:HomeDataDevice.local_key",
+        "roborock.data:HomeDataDevice.product_id",
+        "roborock.data:HomeDataDevice.pv",
+        "roborock.data:HomeDataRoom.id",
+        "roborock.data:HomeDataRoom.name",
+        # local V1 channel
+        "roborock.devices.transport.local_channel:LocalChannel(_, _, _)",
+        "await roborock.devices.transport.local_channel:LocalChannel.connect()",
+        "roborock.devices.transport.local_channel:LocalChannel.close",
+        "roborock.devices.transport.local_channel:LocalChannel.protocol_version",
+        "roborock.devices.rpc.v1_channel:RpcStrategy(name, channel, encoder, decoder)",
+        "roborock.devices.rpc.v1_channel:RpcChannel(_, _)",
+        "await roborock.devices.rpc.v1_channel:RpcChannel.send_command(_, params)",
+        "roborock.protocols.v1_protocol:decode_rpc_response",
+        "roborock.protocols.v1_protocol:RequestMessage.encode_message(_, version)",
+        "roborock.roborock_message:RoborockMessageProtocol.GENERAL_REQUEST",
+        "roborock.util:RoborockLoggerAdapter(duid, logger)",
+        # cloud (MQTT) fallback through the device manager
+        "roborock.devices.device_manager:UserParams(_, _, _)",
+        "await roborock.devices.device_manager:create_device_manager(_)",
+        "await roborock.devices.device_manager:DeviceManager.get_device(_)",
+        "await roborock.devices.device_manager:DeviceManager.close()",
+        "await roborock.devices.device:RoborockDevice.connect()",
+        "await roborock.devices.device:RoborockDevice.close()",
+        "roborock.devices.device:RoborockDevice.v1_properties",
+        "roborock.devices.traits.v1:PropertiesApi.command",
+        "await roborock.devices.traits.v1.command:CommandTrait.send(_, _)",
+        # commands and status
+        "roborock:RoborockCommand.GET_STATUS",
+        "roborock:RoborockCommand.SET_CUSTOM_MODE",
+        "roborock:RoborockCommand.APP_SEGMENT_CLEAN",
+        "roborock:RoborockCommand.APP_START",
+        "roborock:RoborockCommand.APP_STOP",
+        "roborock:RoborockCommand.APP_PAUSE",
+        "roborock:RoborockCommand.APP_CHARGE",
+        "roborock:RoborockCommand.FIND_ME",
+        "roborock:RoborockCommand.GET_ROOM_MAPPING",
+        "roborock.data:StatusV2.from_dict(_)",
+        "roborock.data:StatusV2.fan_power",
+        "roborock.data:StatusV2.state",
+        "roborock.data:StatusV2.battery",
+        "roborock.data:StatusV2.clean_time",
+        "roborock.data:StatusV2.clean_area",
+        "roborock.data:StatusV2.error_code",
+        "roborock.data:StatusV2.in_cleaning",
+        "roborock.data:StatusV2.charge_status",
+        "roborock.data:StatusV2.water_box_status",
+        "roborock.data:StatusV2.dock_type",
+    ]
 
     def capabilities(self) -> list[Action]:
         return [
@@ -225,7 +296,8 @@ class Adapter(BaseAdapter):
             res.data.setdefault("robot", robot["name"])
             return res
         except Exception as exc:
-            return Result(False, f"{type(exc).__name__}: {exc}")
+            return Result(False, f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__,
+                          hint="the robot did not answer the command: is it awake, and is the iRobot-style app closed? retry in a moment")
         finally:
             try:
                 r = closer()

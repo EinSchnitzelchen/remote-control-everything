@@ -30,6 +30,37 @@ class Adapter(BaseAdapter):
     import_check = "miio"
     needs_login = True
     login_key = None             # per device: see secret_key
+    api_contract = [
+        "miio:Device(_, _, model)",
+        "miio:RoborockVacuum(_, _, model)",
+        "miio:Device.info()",
+        "miio:Device.send(_, _)",
+        "miio:DeviceInfo.model",
+        "miio:DeviceInfo.firmware_version",
+        "miio:DeviceInfo.hardware_version",
+        "miio:DeviceInfo.mac_address",
+        "miio:DeviceInfo.ip_address",
+        "miio:RoborockVacuum.status()",
+        "miio:RoborockVacuum.start()",
+        "miio:RoborockVacuum.stop()",
+        "miio:RoborockVacuum.pause()",
+        "miio:RoborockVacuum.home()",
+        "miio:RoborockVacuum.find()",
+        "miio:RoborockVacuum.set_fan_speed(_)",
+        "miio:RoborockVacuum.fan_speed_presets()",
+        "miio:RoborockVacuum.set_fan_speed_preset(_)",
+        "miio.integrations.vacuum.roborock.vacuumcontainers:VacuumStatus.state",
+        "miio.integrations.vacuum.roborock.vacuumcontainers:VacuumStatus.state_code",
+        "miio.integrations.vacuum.roborock.vacuumcontainers:VacuumStatus.battery",
+        "miio.integrations.vacuum.roborock.vacuumcontainers:VacuumStatus.fanspeed",
+        "miio.integrations.vacuum.roborock.vacuumcontainers:VacuumStatus.clean_time",
+        "miio.integrations.vacuum.roborock.vacuumcontainers:VacuumStatus.clean_area",
+        "miio.integrations.vacuum.roborock.vacuumcontainers:VacuumStatus.error",
+        "miio.integrations.vacuum.roborock.vacuumcontainers:VacuumStatus.got_error",
+        "miio.integrations.vacuum.roborock.vacuumcontainers:VacuumStatus.is_on",
+        "miio.integrations.vacuum.roborock.vacuumcontainers:VacuumStatus.is_paused",
+        "miio.integrations.vacuum.roborock.vacuumcontainers:VacuumStatus.is_water_box_attached",
+    ]
 
     @property
     def secret_key(self) -> str:
@@ -113,7 +144,8 @@ class Adapter(BaseAdapter):
         if "Timeout" in name or "DeviceException" in name or "DeviceInfoUnavailable" in name:
             return Result(False, f"the device did not answer ({name}: {exc})",
                           hint="wrong token or device offline; tokens change after a reset (rce login miio)")
-        return Result(False, f"{name}: {exc}")
+        return Result(False, f"{name}: {exc}" if str(exc) else name,
+                      hint="the device did not answer as expected: check it is on, on this network and the token is current (rce login miio)")
 
     # ---- actions ----------------------------------------------------------------------
     async def status(self) -> Result:

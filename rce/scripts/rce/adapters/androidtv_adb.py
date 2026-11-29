@@ -42,6 +42,49 @@ class Adapter(BaseAdapter):
     extra = "androidtv_adb"
     import_check = "androidtv"
     needs_pairing = True
+    api_contract = [
+        "adb_shell.auth.keygen:keygen(_)",
+        "await androidtv.setup_async:setup(_, _, adbkey, auth_timeout_s, transport_timeout_s, log_errors)",
+        "androidtv.androidtv.androidtv_async:AndroidTVAsync(_, _, adbkey)",
+        "androidtv.androidtv.androidtv_async:AndroidTVAsync.available",
+        "androidtv.androidtv.androidtv_async:AndroidTVAsync.device_properties  #instance",
+        "androidtv.androidtv.androidtv_async:AndroidTVAsync.installed_apps  #instance",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.adb_connect(log_errors, auth_timeout_s, transport_timeout_s)",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.adb_close()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.adb_shell(_)",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.get_device_properties()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.update(get_running_apps)",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.turn_on()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.turn_off()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.power()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.launch_app(_)",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.stop_app(_)",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.get_installed_apps()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.running_apps()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.home()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.back()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.up()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.down()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.left()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.right()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.enter()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.menu()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.volume_up()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.volume_down()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.mute_volume()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.media_play()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.media_pause()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.media_stop()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.media_play_pause()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.media_next_track()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.media_previous_track()",
+        "await androidtv.androidtv.androidtv_async:AndroidTVAsync.sleep()",
+        "await androidtv.firetv.firetv_async:FireTVAsync.update(get_running_apps)",
+        "await androidtv.firetv.firetv_async:FireTVAsync.adb_close()",
+        "androidtv.firetv.firetv_async:FireTVAsync.device_properties  #instance",
+        "androidtv.firetv.firetv_async:FireTVAsync.installed_apps  #instance",
+        "androidtv.firetv.firetv_async:FireTVAsync.available",
+    ]
 
     def capabilities(self) -> list[Action]:
         nav = [Action(k, f"Send {v.replace('_', ' ')}") for k, v in NAV.items()]
@@ -131,8 +174,12 @@ class Adapter(BaseAdapter):
 
     # ---- state ------------------------------------------------------------------------
     async def _state(self, tv, running: bool = False) -> dict:
-        state, app, running_apps, audio_out, muted, volume, hdmi = await asyncio.wait_for(
-            tv.update(get_running_apps=running), 15)
+        update = await asyncio.wait_for(tv.update(get_running_apps=running), 15)
+        if len(update) == 4:             # FireTVAsync: (state, app, running_apps, hdmi_input)
+            state, app, running_apps, hdmi = update
+            audio_out = muted = volume = None
+        else:                            # AndroidTVAsync: (state, app, running_apps, audio_out, muted, volume, hdmi)
+            state, app, running_apps, audio_out, muted, volume, hdmi = update
         return {"state": state, "on": state not in ("off", None), "app": app, "running_apps": running_apps if running else None,
                 "volume": round(volume * 100) if isinstance(volume, (int, float)) else None, "muted": muted,
                 "audio_output": audio_out, "hdmi_input": hdmi,
@@ -147,8 +194,14 @@ class Adapter(BaseAdapter):
             return self._connect_error(exc)
         try:
             return Result(True, "ok", await self._state(tv))
+        except Exception as exc:
+            return Result(False, f"connected, but the state could not be read ({type(exc).__name__}: {exc})",
+                          hint="Is the device awake? Try 'on' first.")
         finally:
-            await tv.adb_close()
+            try:
+                await asyncio.wait_for(tv.adb_close(), 5)
+            except Exception:
+                pass
 
     # ---- actions ----------------------------------------------------------------------
     async def do(self, action: str, args: list[str]) -> Result:
@@ -169,8 +222,14 @@ class Adapter(BaseAdapter):
             return self._connect_error(exc)
         try:
             return await self._run(tv, action, args)
+        except Exception as exc:
+            return Result(False, f"the device did not complete '{action}' ({type(exc).__name__}: {exc})",
+                          hint="Is the device still awake and ADB debugging enabled? Try 'on' first, or pair again with --force.")
         finally:
-            await tv.adb_close()
+            try:
+                await asyncio.wait_for(tv.adb_close(), 5)
+            except Exception:
+                pass
 
     def _package(self, tv, name: str) -> str:
         if _is_package(name):

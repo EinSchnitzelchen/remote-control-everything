@@ -21,6 +21,37 @@ class Adapter(BaseAdapter):
     label = "DLNA media renderer"
     extra = "dlna"
     import_check = "async_upnp_client"
+    maturity = "verified"          # status, volume, mute on a Telefunken (Vestel); play_url not yet tried on a device
+    api_contract = [
+        "async_upnp_client.aiohttp:AiohttpRequester(timeout)",
+        "async_upnp_client.client_factory:UpnpFactory(_, non_strict)",
+        "await async_upnp_client.client_factory:UpnpFactory.async_create_device(_)",
+        "async_upnp_client.profiles.dlna:DmrDevice(_, _)",
+        "await async_upnp_client.profiles.dlna:DmrDevice.async_update(do_ping)",
+        "await async_upnp_client.profiles.dlna:DmrDevice.construct_play_media_metadata(_, _)",
+        "await async_upnp_client.profiles.dlna:DmrDevice.async_set_transport_uri(_, _, _)",
+        "await async_upnp_client.profiles.dlna:DmrDevice.async_wait_for_can_play()",
+        "await async_upnp_client.profiles.dlna:DmrDevice.async_play()",
+        "await async_upnp_client.profiles.dlna:DmrDevice.async_pause()",
+        "await async_upnp_client.profiles.dlna:DmrDevice.async_stop()",
+        "await async_upnp_client.profiles.dlna:DmrDevice.async_seek_abs_time(_)",
+        "await async_upnp_client.profiles.dlna:DmrDevice.async_set_volume_level(_)",
+        "await async_upnp_client.profiles.dlna:DmrDevice.async_mute_volume(_)",
+        "await async_upnp_client.profiles.dlna:DmrDevice.async_next()",
+        "await async_upnp_client.profiles.dlna:DmrDevice.async_previous()",
+        "async_upnp_client.profiles.dlna:DmrDevice.transport_state",
+        "async_upnp_client.profiles.dlna:DmrDevice.volume_level",
+        "async_upnp_client.profiles.dlna:DmrDevice.is_volume_muted",
+        "async_upnp_client.profiles.dlna:DmrDevice.media_title",
+        "async_upnp_client.profiles.dlna:DmrDevice.media_artist",
+        "async_upnp_client.profiles.dlna:DmrDevice.media_album_name",
+        "async_upnp_client.profiles.dlna:DmrDevice.current_track_uri",
+        "async_upnp_client.profiles.dlna:DmrDevice.media_position",
+        "async_upnp_client.profiles.dlna:DmrDevice.media_duration",
+        "async_upnp_client.profiles.dlna:DmrDevice.name",
+        "async_upnp_client.profiles.dlna:DmrDevice.model_name",
+        "async_upnp_client.profiles.dlna:DmrDevice.manufacturer",
+    ]
 
     def capabilities(self) -> list[Action]:
         return [
@@ -96,38 +127,43 @@ class Adapter(BaseAdapter):
             return self._no_location()
         except Exception as exc:
             return Result(False, f"cannot reach the renderer ({type(exc).__name__})", hint="is the device on?")
-        if action == "play_url":
-            if not args:
-                return Result(False, "url required")
-            title = args[1] if len(args) > 1 else args[0].rsplit("/", 1)[-1]
-            meta = dmr.construct_play_media_metadata(args[0], title)
-            await dmr.async_set_transport_uri(args[0], title, meta)
-            await dmr.async_wait_for_can_play()
-            await dmr.async_play()
-        elif action == "play":
-            await dmr.async_play()
-        elif action == "pause":
-            await dmr.async_pause()
-        elif action == "stop":
-            await dmr.async_stop()
-        elif action == "seek":
-            if not args:
-                return Result(False, "seconds required")
-            await dmr.async_seek_abs_time(timedelta(seconds=float(args[0])))
-        elif action == "volume":
-            if not args:
-                return Result(False, "level 0-100 required")
-            await dmr.async_set_volume_level(max(0, min(100, int(float(args[0])))) / 100)
-        elif action == "mute":
-            await dmr.async_mute_volume(True)
-        elif action == "unmute":
-            await dmr.async_mute_volume(False)
-        elif action == "next":
-            await dmr.async_next()
-        elif action == "previous":
-            await dmr.async_previous()
-        else:
-            return self.unknown_action(action)
+        try:
+            if action == "play_url":
+                if not args:
+                    return Result(False, "url required")
+                title = args[1] if len(args) > 1 else args[0].rsplit("/", 1)[-1]
+                meta = await dmr.construct_play_media_metadata(args[0], title)
+                await dmr.async_set_transport_uri(args[0], title, meta)
+                await dmr.async_wait_for_can_play()
+                await dmr.async_play()
+            elif action == "play":
+                await dmr.async_play()
+            elif action == "pause":
+                await dmr.async_pause()
+            elif action == "stop":
+                await dmr.async_stop()
+            elif action == "seek":
+                if not args:
+                    return Result(False, "seconds required")
+                await dmr.async_seek_abs_time(timedelta(seconds=float(args[0])))
+            elif action == "volume":
+                if not args:
+                    return Result(False, "level 0-100 required")
+                await dmr.async_set_volume_level(max(0, min(100, int(float(args[0])))) / 100)
+            elif action == "mute":
+                await dmr.async_mute_volume(True)
+            elif action == "unmute":
+                await dmr.async_mute_volume(False)
+            elif action == "next":
+                await dmr.async_next()
+            elif action == "previous":
+                await dmr.async_previous()
+            else:
+                return self.unknown_action(action)
+        except Exception as exc:
+            return Result(False, f"the renderer refused '{action}' ({type(exc).__name__}: {exc})",
+                          hint="Is it on and idle? Some renderers only accept a command in a certain state "
+                               "(e.g. play_url needs a reachable http:// media URL).")
         await asyncio.sleep(0.5)
         try:
             await asyncio.wait_for(dmr.async_update(do_ping=False), 8)

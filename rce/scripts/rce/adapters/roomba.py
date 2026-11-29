@@ -22,6 +22,26 @@ class Adapter(BaseAdapter):
     extra = "roomba"
     import_check = "roombapy"
     needs_pairing = True
+    api_contract = [
+        "roombapy:RoombaDiscovery()",
+        "await roombapy:RoombaDiscovery.get(_, timeout)",
+        "await roombapy:RoombaDiscovery.aclose()",
+        "roombapy:RoombaInfo.blid",
+        "roombapy:RoombaInfo.robot_name",
+        "roombapy:RoombaInfo.sku",
+        "roombapy:RoombaInfo.firmware",
+        "roombapy:RoombaPassword(_)",
+        "await roombapy:RoombaPassword.get_password(timeout)",
+        "roombapy:RoombaClient(_, _, _)",
+        "await roombapy:RoombaClient.connect()",
+        "await roombapy:RoombaClient.disconnect()",
+        "roombapy:RoombaClient.reported",
+        "roombapy:RoombaClient.current_state",
+        "roombapy:RoombaClient.error_code",
+        "roombapy:RoombaClient.error_message",
+        "await roombapy:RoombaClient.set_preference(_, _)",
+        "await roombapy:RoombaClient.send_command(_)",
+    ]
 
     def capabilities(self) -> list[Action]:
         return [
@@ -112,7 +132,16 @@ class Adapter(BaseAdapter):
         if "Connection" in name or "Timeout" in name or "OSError" in name:
             return Result(False, f"cannot reach the robot ({name})",
                           hint="Roomba allows one local connection at a time - close the iRobot app or another integration.")
-        return Result(False, f"{name}: {exc}")
+        return Result(False, f"{name}: {exc}" if str(exc) else name,
+                      hint="close the iRobot app (the robot allows one local connection), check it is awake and on this network, "
+                           f"then retry; if it keeps failing: rce pair {self.device.id} --force")
+
+    @staticmethod
+    async def _disconnect(client) -> None:
+        try:
+            await asyncio.wait_for(client.disconnect(), 5)
+        except Exception:
+            pass
 
     def _state(self, client) -> dict:
         rep = client.reported or {}
@@ -137,8 +166,10 @@ class Adapter(BaseAdapter):
             return self._error(exc)
         try:
             return Result(True, "ok", self._state(client))
+        except Exception as exc:
+            return self._error(exc)
         finally:
-            await client.disconnect()
+            await self._disconnect(client)
 
     async def do(self, action: str, args: list[str]) -> Result:
         if action == "status":
@@ -159,8 +190,10 @@ class Adapter(BaseAdapter):
                 await asyncio.wait_for(client.send_command(command), 10)
             await asyncio.sleep(1.0)
             return Result(True, f"{action} sent", self._state(client))
+        except Exception as exc:
+            return self._error(exc)
         finally:
-            await client.disconnect()
+            await self._disconnect(client)
 
 
 def _now() -> float:

@@ -1,21 +1,36 @@
-"""Create the private virtualenv for rce and install the core packages.
+"""Create the private virtualenv for rce and install packages.
 
 Called automatically by rce.py on first run; can also be run by hand:
-    python scripts/bootstrap.py            # core packages
-    python scripts/bootstrap.py cast hue   # plus adapter extras (requirements-<name>.txt)
-Set RCE_NO_VENV=1 to run rce.py with the current interpreter instead.
+    python scripts/bootstrap.py                 # core packages
+    python scripts/bootstrap.py cast hue        # plus adapter extras (requirements-<name>.txt)
+    python scripts/bootstrap.py --print-python  # path of the venv interpreter (for CI / scripts)
+
+Environment:
+    RCE_NO_VENV=1     run rce.py with the current interpreter instead of the venv
+    RCE_VENV=<dir>    put the venv somewhere else
+    RCE_PIN=tested    install exactly the versions of the reference environment (constraints-tested.txt)
+    RCE_UNPINNED=1    ignore upper version bounds (used by CI to see whether new releases still work)
 """
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
+import tempfile
 import venv
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 VENV = Path(os.environ.get("RCE_VENV", SCRIPTS / ".venv"))
 MIN_PY = (3, 11)
+TESTED_PY = ((3, 11), (3, 13))      # inclusive range covered by the test matrix
+
+
+class InstallError(RuntimeError):
+    def __init__(self, message: str, hint: str | None = None):
+        super().__init__(message)
+        self.hint = hint
 
 
 def venv_python() -> Path:
@@ -32,8 +47,11 @@ def in_venv() -> bool:
 
 
 def _log(msg: str) -> None:
-    sys.stderr.write(f"[rce bootstrap] {msg}\n")
-    sys.stderr.flush()
+    stream = sys.stderr
+    if stream is None:
+        return
+    stream.write(f"[rce bootstrap] {msg}\n")
+    stream.flush()
 
 
 def ensure_venv(quiet: bool = False) -> Path:
@@ -43,6 +61,9 @@ def ensure_venv(quiet: bool = False) -> Path:
     if not py.exists():
         if not quiet:
             _log(f"creating virtualenv at {VENV} (first run only)")
+            if sys.version_info[:2] > TESTED_PY[1]:
+                _log(f"note: Python {sys.version_info[0]}.{sys.version_info[1]} is newer than the tested "
+                     f"{TESTED_PY[1][0]}.{TESTED_PY[1][1]}; some adapter libraries may not have packages for it yet")
         venv.EnvBuilder(with_pip=True, clear=False).create(VENV)
     marker = VENV / ".core-installed"
     req = SCRIPTS / "requirements-core.txt"
@@ -54,16 +75,66 @@ def ensure_venv(quiet: bool = False) -> Path:
     return py
 
 
-class InstallError(RuntimeError):
-    pass
+_UPPER = re.compile(r",?\s*<=?\s*[\w.*]+")
+
+
+def _unpinned_copy(req: Path) -> Path:
+    """Copy of a requirements file without upper bounds and exact pins (RCE_UNPINNED=1)."""
+    lines = []
+    for line in req.read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.lstrip().startswith("#"):
+            line = _UPPER.sub("", line).replace("==", ">=")
+        lines.append(line)
+    tmp = Path(tempfile.mkdtemp(prefix="rce-req-")) / req.name
+    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return tmp
+
+
+def explain_pip_failure(output: str) -> str | None:
+    """Turn the usual pip disasters into one sentence a user can act on."""
+    low = output.lower()
+    py = f"{sys.version_info[0]}.{sys.version_info[1]}"
+    if "microsoft visual c++" in low or "command 'gcc' failed" in low or "command 'cc' failed" in low \
+            or "failed building wheel" in low or "unable to find vcvarsall" in low:
+        m = re.search(r"failed building wheel for ([\w.\-]+)", output, re.I)
+        pkg = m.group(1) if m else "a dependency"
+        base = f"'{pkg}' has no ready-made package for Python {py} on this system and would need a C compiler. "
+        if TESTED_PY[0] <= sys.version_info[:2] <= TESTED_PY[1]:
+            return base + ("Install build tools (Windows: 'Microsoft C++ Build Tools', macOS: 'xcode-select --install', "
+                           "Linux: build-essential + python3-dev) and retry, or do without this adapter; the other "
+                           "adapters are not affected.")
+        return base + (f"Use Python {TESTED_PY[0][0]}.{TESTED_PY[0][1]}-{TESTED_PY[1][0]}.{TESTED_PY[1][1]} for the rce "
+                       f"venv (delete scripts/.venv and re-run with that interpreter), or do without this adapter.")
+    if "no matching distribution found" in low or "could not find a version that satisfies" in low:
+        m = re.search(r"no matching distribution found for ([^\s]+)", output, re.I)
+        what = m.group(1) if m else "a required package"
+        if TESTED_PY[0] <= sys.version_info[:2] <= TESTED_PY[1]:
+            return (f"No installable version of {what} was found for Python {py} on this system. Check the internet "
+                    f"connection / package index; if that is fine, this adapter is not available on this platform.")
+        return (f"No version of {what} is available for Python {py}. Use Python "
+                f"{TESTED_PY[0][0]}.{TESTED_PY[0][1]}-{TESTED_PY[1][0]}.{TESTED_PY[1][1]} for the rce venv.")
+    if "resolutionimpossible" in low or "conflicting dependencies" in low:
+        return "Two adapter libraries want incompatible versions of a shared dependency. Report this adapter combination."
+    if any(k in low for k in ("temporary failure in name resolution", "connection timed out", "max retries exceeded",
+                              "connectionerror", "getaddrinfo failed", "proxyerror", "ssl: certificate_verify_failed")):
+        return "pip could not reach the package index. Check the internet connection, proxy or firewall, then retry."
+    if "permission denied" in low or "access is denied" in low or "winerror 5" in low or "winerror 32" in low:
+        return ("A file in the venv is locked or not writable. Stop a running 'rce serve' (rce serve --stop) "
+                "and close programs using the venv, then retry.")
+    if "no space left" in low:
+        return "The disk is full."
+    return None
 
 
 def pip_install(args: list[str]) -> None:
-    cmd = [str(venv_python()), "-m", "pip", "install", "--disable-pip-version-check", "-q", *args]
+    cmd = [str(venv_python()), "-m", "pip", "install", "--disable-pip-version-check", "-q", "--prefer-binary", *args]
+    if os.environ.get("RCE_PIN") == "tested":
+        cmd += ["-c", str(SCRIPTS / "constraints-tested.txt")]
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
-        tail = "\n".join((res.stderr or res.stdout).strip().splitlines()[-6:])
-        raise InstallError(f"pip install failed for {' '.join(args)}:\n{tail}")
+        output = (res.stderr or "") + (res.stdout or "")
+        tail = "\n".join(output.strip().splitlines()[-6:])
+        raise InstallError(f"pip install failed for {' '.join(args)}:\n{tail}", explain_pip_failure(output))
 
 
 def install_extra(name: str) -> bool:
@@ -74,26 +145,44 @@ def install_extra(name: str) -> bool:
     if not req.exists():
         return False
     marker = VENV / f".extra-{name}"
-    if marker.exists() and marker.stat().st_mtime >= req.stat().st_mtime:
+    if marker.exists() and marker.stat().st_mtime >= req.stat().st_mtime and not os.environ.get("RCE_UNPINNED"):
         return True
     _log(f"installing packages for adapter '{name}'")
-    args = ["-r", str(req)]
-    if req.read_text(encoding="utf-8").lstrip().startswith("# no-deps"):
+    no_deps = req.read_text(encoding="utf-8").lstrip().startswith("# no-deps")
+    source = _unpinned_copy(req) if os.environ.get("RCE_UNPINNED") == "1" else req
+    args = ["-r", str(source)]
+    if os.environ.get("RCE_UNPINNED") == "1":
+        args = ["--upgrade", *args]
+    if no_deps:
         args = ["--no-deps", *args]
     pip_install(args)
     marker.write_text("ok")
     return True
 
 
+def available_extras() -> list[str]:
+    return sorted(p.stem.split("-", 1)[1] for p in SCRIPTS.glob("requirements-*.txt")
+                  if p.stem.split("-", 1)[1] not in ("core",))
+
+
 if __name__ == "__main__":
+    argv = sys.argv[1:]
+    if "--print-python" in argv:
+        ensure_venv(quiet=True)
+        print(venv_python())
+        sys.exit(0)
     ensure_venv()
+    if "--all" in argv:
+        argv = [a for a in available_extras() if a != "dev"] + [a for a in argv if a != "--all"]
     failed = []
-    for extra in sys.argv[1:]:
+    for extra in argv:
         try:
             if not install_extra(extra):
                 _log(f"no requirements-{extra}.txt found")
         except InstallError as exc:
             failed.append(extra)
             _log(str(exc))
+            if exc.hint:
+                _log(f"hint: {exc.hint}")
     _log("done" + (f"; failed: {', '.join(failed)}" if failed else ""))
     sys.exit(1 if failed else 0)

@@ -52,10 +52,30 @@ def decrypt_data(data_b64: str, iv_b64: str, devicekey: str) -> dict:
 class Adapter(BaseAdapter):
     name = "ewelink"
     label = "Sonoff / eWeLink (LAN mode)"
-    extra = None
+    extra = "ewelink"
     import_check = "cryptography"
     needs_login = True
     login_key = "ewelink"
+    api_contract = [
+        "cryptography.hazmat.primitives.padding:PKCS7(_)",
+        "cryptography.hazmat.primitives.padding:PKCS7.padder()",
+        "cryptography.hazmat.primitives.padding:PKCS7.unpadder()",
+        "cryptography.hazmat.primitives.padding:PaddingContext.update(_)",
+        "cryptography.hazmat.primitives.padding:PaddingContext.finalize()",
+        "cryptography.hazmat.primitives.ciphers:Cipher(_, _)",
+        "cryptography.hazmat.primitives.ciphers:Cipher.encryptor()",
+        "cryptography.hazmat.primitives.ciphers:Cipher.decryptor()",
+        "cryptography.hazmat.primitives.ciphers:CipherContext.update(_)",
+        "cryptography.hazmat.primitives.ciphers:CipherContext.finalize()",
+        "cryptography.hazmat.primitives.ciphers.algorithms:AES(_)",
+        "cryptography.hazmat.primitives.ciphers.modes:CBC(_)",
+        "zeroconf.asyncio:AsyncZeroconf()",
+        "zeroconf.asyncio:AsyncZeroconf.zeroconf",
+        "await zeroconf.asyncio:AsyncZeroconf.async_close()",
+        "zeroconf.asyncio:AsyncServiceInfo(_, _)",
+        "await zeroconf.asyncio:AsyncServiceInfo.async_request(_, _)",
+        "zeroconf.asyncio:AsyncServiceInfo.properties",
+    ]
 
     # ---- identity ----------------------------------------------------------------------
     @property
@@ -178,7 +198,9 @@ class Adapter(BaseAdapter):
         try:
             resp = r.json()
         except Exception:
-            return Result(False, f"unexpected reply (HTTP {r.status_code})")
+            return Result(False, f"unexpected reply (HTTP {r.status_code})",
+                          hint="This does not answer like a Sonoff/eWeLink device in LAN mode. Check 'rce show' and "
+                               "re-run 'rce discover'; the device's port may have changed.")
         err = resp.get("error", -1)
         if err == 0:
             return Result(True, f"{command} ok", {"seq": resp.get("seq")})
@@ -195,15 +217,23 @@ class Adapter(BaseAdapter):
         did = self.deviceid
         if not did:
             return None
-        aiozc = AsyncZeroconf()
+        try:
+            aiozc = AsyncZeroconf()
+        except Exception:                      # no usable network interface / multicast blocked
+            return None
         try:
             name = f"eWeLink_{did}.{SERVICE}"
             info = AsyncServiceInfo(SERVICE, name)
-            await info.async_request(aiozc.zeroconf, 2500)
+            await asyncio.wait_for(info.async_request(aiozc.zeroconf, 2500), 6)
             props = {k.decode() if isinstance(k, bytes) else k: (v.decode() if isinstance(v, bytes) else v)
                      for k, v in (info.properties or {}).items()}
+        except Exception:
+            return None
         finally:
-            await aiozc.async_close()
+            try:
+                await asyncio.wait_for(aiozc.async_close(), 5)
+            except Exception:
+                pass
         if not props:
             return None
         raw = "".join(props.get(f"data{i}", "") for i in range(1, 5))
@@ -245,6 +275,13 @@ class Adapter(BaseAdapter):
         return Result(True, "ok", summary)
 
     async def do(self, action: str, args: list[str]) -> Result:
+        try:
+            return await asyncio.wait_for(self._do(action, args), 30)
+        except Exception as exc:
+            return Result(False, f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__,
+                          hint="check the arguments (see 'rce show <device>') and that the device is on and on this Wi-Fi")
+
+    async def _do(self, action: str, args: list[str]) -> Result:
         if action == "status":
             return await self.status()
         if action == "channels":

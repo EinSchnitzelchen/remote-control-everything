@@ -28,6 +28,46 @@ class Adapter(BaseAdapter):
     import_check = "fritzconnection"
     needs_login = True
     login_key = "fritz"
+    api_contract = [
+        "fritzconnection:FritzConnection(address, user, password, timeout)",
+        "fritzconnection:FritzConnection.call_action(_, _)",
+        "fritzconnection:FritzConnection.call_action(_, _, NewMACAddress)",
+        "fritzconnection:FritzConnection.services",
+        "fritzconnection:FritzConnection.system_version",
+        "fritzconnection:FritzConnection.reconnect()",
+        "fritzconnection:FritzConnection.reboot()",
+        "fritzconnection.core.processor:Service.actions",
+        "fritzconnection.lib.fritzstatus:FritzStatus(_)",
+        "fritzconnection.lib.fritzstatus:FritzStatus.device_uptime",
+        "fritzconnection.lib.fritzstatus:FritzStatus.modelname",
+        "fritzconnection.lib.fritzstatus:FritzStatus.is_connected",
+        "fritzconnection.lib.fritzstatus:FritzStatus.is_linked",
+        "fritzconnection.lib.fritzstatus:FritzStatus.connection_uptime",
+        "fritzconnection.lib.fritzstatus:FritzStatus.external_ip",
+        "fritzconnection.lib.fritzstatus:FritzStatus.external_ipv6",
+        "fritzconnection.lib.fritzstatus:FritzStatus.update_available",
+        "fritzconnection.lib.fritzhosts:FritzHosts(_)",
+        "fritzconnection.lib.fritzhosts:FritzHosts.get_hosts_info()",
+        "fritzconnection.lib.fritzwlan:FritzGuestWLAN(_)",
+        "fritzconnection.lib.fritzwlan:FritzGuestWLAN.enable()",
+        "fritzconnection.lib.fritzwlan:FritzGuestWLAN.disable()",
+        "fritzconnection.lib.fritzwlan:FritzGuestWLAN.ssid",
+        "fritzconnection.lib.fritzwlan:FritzGuestWLAN.is_enabled",
+        "fritzconnection.lib.fritzwlan:FritzGuestWLAN.service",
+        "fritzconnection.lib.fritzwlan:FritzWLAN(_, service)",
+        "fritzconnection.lib.fritzwlan:FritzWLAN.get_info()",
+        "fritzconnection.lib.fritzwlan:FritzWLAN.host_number",
+        "fritzconnection.lib.fritzcall:FritzCall(_)",
+        "fritzconnection.lib.fritzcall:FritzCall.get_calls(num)",
+        "fritzconnection.lib.fritzcall:Call.type",
+        "fritzconnection.lib.fritzcall:Call.Type  #instance",
+        "fritzconnection.lib.fritzcall:Call.Date  #instance",
+        "fritzconnection.lib.fritzcall:Call.Caller  #instance",
+        "fritzconnection.lib.fritzcall:Call.Called  #instance",
+        "fritzconnection.lib.fritzcall:Call.Name  #instance",
+        "fritzconnection.lib.fritzcall:Call.Duration  #instance",
+        "fritzconnection.lib.fritzcall:Call.Device  #instance",
+    ]
 
     # ---- connection -------------------------------------------------------------------
     def _address(self, creds: dict[str, Any] | None) -> str:
@@ -58,7 +98,9 @@ class Adapter(BaseAdapter):
         if "Timeout" in name or "Connection" in name:
             return Result(False, f"cannot reach the FRITZ!Box over TR-064 ({name})",
                           hint="is port 49000 open and 'Allow access for applications' enabled?")
-        return Result(False, f"{name}: {exc}")
+        return Result(False, f"{name}: {exc}",
+                      hint="this does not look like a FRITZ!Box answering TR-064 on port 49000; check the device with "
+                           "'rce show' and the address stored by 'rce login fritz'")
 
     # ---- interactive login (user terminal only) ----------------------------------------
     @classmethod

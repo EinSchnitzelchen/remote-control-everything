@@ -75,7 +75,7 @@ def capabilities(dev: Device, inv: Inventory) -> dict[str, Any]:
         inst = cls(dev, inv)
         missing = cls.dependency_missing()
         entry.update(
-            label=cls.label, available=missing is None, needs_pairing=cls.needs_pairing,
+            label=cls.label, maturity=cls.maturity, available=missing is None, needs_pairing=cls.needs_pairing,
             needs_login=cls.needs_login, paired=inst.is_paired() if missing is None else None,
             actions=[a.to_dict() for a in inst.capabilities()])
         if missing:

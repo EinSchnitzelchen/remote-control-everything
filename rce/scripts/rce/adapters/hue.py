@@ -72,6 +72,66 @@ class Adapter(BaseAdapter):
     extra = "hue"
     import_check = "aiohue"
     needs_pairing = True
+    api_contract = [
+        "await aiohue:create_app_key(_, _)",
+        "aiohue:LinkButtonNotPressed",
+        "aiohue:HueBridgeV2(_, _)",
+        "await aiohue:HueBridgeV2.fetch_full_state()",
+        "await aiohue:HueBridgeV2.close()",
+        "aiohue:HueBridgeV2.lights",
+        "aiohue:HueBridgeV2.groups",
+        "aiohue:HueBridgeV2.scenes",
+        "aiohue.v2.controllers.lights:LightsController.items",
+        "await aiohue.v2.controllers.lights:LightsController.set_state(_, on, brightness, color_xy, color_temp)",
+        "aiohue.v2.controllers.groups:GroupsController.room  #instance",
+        "aiohue.v2.controllers.groups:GroupsController.zone  #instance",
+        "aiohue.v2.controllers.groups:GroupsController.grouped_light  #instance",
+        "aiohue.v2.controllers.groups:GroupsController.get(_)",
+        "aiohue.v2.controllers.groups:RoomController.items",
+        "aiohue.v2.controllers.groups:RoomController.get_lights(_)",
+        "aiohue.v2.controllers.groups:ZoneController.items",
+        "aiohue.v2.controllers.groups:ZoneController.get_lights(_)",
+        "aiohue.v2.controllers.groups:GroupedLightController.items",
+        "aiohue.v2.controllers.groups:GroupedLightController.get(_)",
+        "await aiohue.v2.controllers.groups:GroupedLightController.set_state(_, on, brightness, color_xy, color_temp)",
+        "await aiohue.v2.controllers.scenes:ScenesController.recall(_)",
+        "aiohue.v2.controllers.scenes:ScenesController.items",
+        "aiohue.v2.models.light:Light.id",
+        "aiohue.v2.models.light:Light.metadata",
+        "aiohue.v2.models.light:Light.on",
+        "aiohue.v2.models.light:Light.dimming",
+        "aiohue.v2.models.light:Light.color",
+        "aiohue.v2.models.light:Light.color_temperature",
+        "aiohue.v2.models.feature:OnFeature.on",
+        "aiohue.v2.models.feature:DimmingFeatureBase.brightness",
+        "aiohue.v2.models.room:Room.id",
+        "aiohue.v2.models.room:Room.metadata",
+        "aiohue.v2.models.room:Room.type",
+        "aiohue.v2.models.room:Room.grouped_light",
+        "aiohue.v2.models.grouped_light:GroupedLight.id",
+        "aiohue.v2.models.grouped_light:GroupedLight.on",
+        "aiohue.v2.models.grouped_light:GroupedLight.owner",
+        "aiohue.v2.models.resource:ResourceIdentifier.rtype",
+        "aiohue.v2.models.resource:ResourceIdentifier.rid",
+        "aiohue.v2.models.scene:Scene.id",
+        "aiohue.v2.models.scene:Scene.metadata",
+        "aiohue.v2.models.scene:Scene.group",
+        "aiohue:HueBridgeV1(_, _)",
+        "await aiohue:HueBridgeV1.initialize()",
+        "await aiohue:HueBridgeV1.close()",
+        "aiohue:HueBridgeV1.lights",
+        "aiohue:HueBridgeV1.groups",
+        "aiohue:HueBridgeV1.scenes",
+        "aiohue.v1.lights:Light.name",
+        "aiohue.v1.lights:Light.state",
+        "await aiohue.v1.lights:Light.set_state(on, bri, xy, ct)",
+        "aiohue.v1.groups:Group.name",
+        "aiohue.v1.groups:Group.type",
+        "aiohue.v1.groups:Group.state",
+        "aiohue.v1.groups:Group.lights",
+        "await aiohue.v1.groups:Group.set_action(on, bri, xy, ct, scene)",
+        "aiohue.v1.scenes:Scene.name",
+    ]
 
     def capabilities(self) -> list[Action]:
         target = Arg("target", "light name/id, room name or 'all' (default all)", required=False)
@@ -133,12 +193,24 @@ class Adapter(BaseAdapter):
         if version == 2:
             from aiohue import HueBridgeV2
             bridge = HueBridgeV2(self.device.ip, self.creds["app_key"])
-            await asyncio.wait_for(bridge.fetch_full_state(), 10)     # no event stream needed
+            connect = bridge.fetch_full_state()                       # no event stream needed
         else:
             from aiohue import HueBridgeV1
             bridge = HueBridgeV1(self.device.ip, self.creds["app_key"])
-            await asyncio.wait_for(bridge.initialize(), 10)
+            connect = bridge.initialize()
+        try:
+            await asyncio.wait_for(connect, 10)
+        except BaseException:
+            await self._close(bridge)                                 # do not leak the HTTP session
+            raise
         return bridge
+
+    @staticmethod
+    async def _close(bridge) -> None:
+        try:
+            await asyncio.wait_for(bridge.close(), 5)
+        except Exception:
+            pass
 
     def _not_paired(self) -> Result:
         return Result(False, "not paired with the bridge", hint=f"rce pair {self.device.id}")
@@ -147,7 +219,9 @@ class Adapter(BaseAdapter):
         name = type(exc).__name__
         if "Unauthorized" in name:
             return Result(False, "the bridge no longer accepts our app key", hint=f"rce pair {self.device.id} --force")
-        return Result(False, f"cannot reach the bridge ({name}: {exc})")
+        detail = f"{name}: {exc}" if str(exc) else name
+        return Result(False, f"cannot reach the bridge ({detail})",
+                      hint="check that the bridge is powered, on the same network and that its IP has not changed (rce scan)")
 
     # ---- actions ----------------------------------------------------------------------
     async def status(self) -> Result:
@@ -164,7 +238,7 @@ class Adapter(BaseAdapter):
                           {"lights": len(lights), "on": len(on), "on_names": [l["name"] for l in on],
                            "rooms": len(self._rooms(bridge)), "api_version": self.creds.get("api_version", 2)})
         finally:
-            await bridge.close()
+            await self._close(bridge)
 
     async def do(self, action: str, args: list[str]) -> Result:
         if action == "status":
@@ -180,7 +254,7 @@ class Adapter(BaseAdapter):
         try:
             return await self._do(bridge, action, args)
         finally:
-            await bridge.close()
+            await self._close(bridge)
 
     async def _do(self, bridge, action: str, args: list[str]) -> Result:
         if action == "lights":

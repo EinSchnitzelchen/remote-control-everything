@@ -110,6 +110,15 @@ class Adapter(BaseAdapter):
     import_check = None               # status/wake/discover are pure stdlib; pyps4-2ndscreen only for standby/link
     needs_login = True
     login_key = "playstation"         # index {"devices": [...]}; per console: device:<id>:playstation
+    api_contract = [
+        "pyps4_2ndscreen.ps4:Ps4Legacy(_, _, device_name)",
+        "pyps4_2ndscreen.ps4:Ps4Legacy.login(_)",
+        "pyps4_2ndscreen.ps4:Ps4Legacy.standby()",
+        "pyps4_2ndscreen.ps4:Ps4Legacy.close()",
+        "pyps4_2ndscreen.credential:Credentials(device_name)",
+        "pyps4_2ndscreen.credential:Credentials.sock  #instance",
+        "pyps4_2ndscreen.credential:Credentials.listen(timeout)",
+    ]
 
     # ---- credentials ------------------------------------------------------------------
     def _login_key(self) -> str:
@@ -335,4 +344,5 @@ class Adapter(BaseAdapter):
         if name == "LoginFailed":
             return Result(False, "the PS4 refused the session login",
                           hint=f"the credential may belong to another account, or the device is not linked yet: rce do {self.device.id} link <pin>")
-        return Result(False, f"{name}: {exc}")
+        return Result(False, f"{name}: {exc}",
+                      hint="the console closed the session or is not a PS4; check 'status', then retry (a PS4 needs to be on)")

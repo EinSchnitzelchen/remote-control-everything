@@ -8,6 +8,8 @@ class Adapter(BaseAdapter):
     name = "wol"
     label = "Wake-on-LAN"
     import_check = "wakeonlan"
+    maturity = "verified"          # woke a Telefunken TV from deep standby
+    api_contract = ["wakeonlan:send_magic_packet(_, ip_address, port)"]
 
     def capabilities(self) -> list[Action]:
         return [Action("wake", "Send a Wake-on-LAN magic packet (device must have WoL enabled)")]

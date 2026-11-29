@@ -51,8 +51,10 @@ def slugify(text: str) -> str:
 
 
 class Inventory:
-    def __init__(self, path: Path = DEVICES_FILE):
-        self.path = path
+    def __init__(self, path: Path | None = None):
+        # Resolved at call time: a default bound at import would keep pointing at whatever
+        # RCE_HOME was when the module was first imported.
+        self.path = Path(path) if path is not None else DEVICES_FILE
         self.devices: dict[str, Device] = {}
         self.meta: dict[str, Any] = {}
         self.load()
