@@ -23,6 +23,12 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 
+# pythonw.exe (used by the Windows autostart entry) starts without console streams: sys.stdout
+# and sys.stderr are None and the first write would kill the process silently.
+for _name in ("stdout", "stderr"):
+    if getattr(sys, _name) is None:
+        setattr(sys, _name, open(os.devnull, "w", encoding="utf-8"))
+
 
 def _reexec_in_venv() -> None:
     if os.environ.get("RCE_NO_VENV") == "1":
