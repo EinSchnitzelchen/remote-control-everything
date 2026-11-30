@@ -76,30 +76,31 @@ class Adapter(BaseAdapter):
         ]
 
     # ---- login ------------------------------------------------------------------------
+    login_intro = ("TP-Link / Tapo account. Newer Kasa and all Tapo devices ask for it on every connection, so "
+                   "e-mail and password are stored in the OS credential store.")
+    login_fields = [{"name": "email", "label": "TP-Link account e-mail", "secret": False},
+                    {"name": "password", "label": "TP-Link password", "secret": True}]
+
     @classmethod
-    def login(cls) -> bool:
+    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
         from ..inventory import Inventory
-        values = cls.prompt_credentials([("TP-Link account e-mail", False), ("password", True)],
-                                        "TP-Link / Tapo account. Needed by newer Kasa and all Tapo devices for the local session key.")
-        email, password = values["TP-Link account e-mail"].strip(), values["password"]
+        email, password = values.get("email", "").strip(), values.get("password", "")
         if not email or not password:
-            print("e-mail and password required")
-            return False
+            return False, "e-mail and password required"
         inv = Inventory()
         probe = next((d for d in inv.devices.values() if "kasa" in (d.adapters or []) or d.adapter == "kasa"), None)
+        note = "stored (no Kasa device in the inventory to verify against)"
         if probe is not None:
             try:
                 asyncio.run(cls(probe, inv)._verify(email, password))
-                print(f"verified against {probe.name} ({probe.ip})")
+                note = f"verified against {probe.name} ({probe.ip}) and stored"
             except Exception as exc:
                 name = type(exc).__name__
                 if "Authentication" in name:
-                    print(f"the device at {probe.ip} rejected these credentials ({exc})")
-                    return False
-                print(f"could not verify against {probe.ip} ({name}); storing anyway")
+                    return False, f"the device at {probe.ip} rejected these credentials ({exc})"
+                note = f"could not verify against {probe.ip} ({name}); stored anyway"
         cls.store_login({"email": email, "password": password})
-        print("stored")
-        return True
+        return True, note
 
     async def _verify(self, email: str, password: str) -> None:
         from kasa import Credentials

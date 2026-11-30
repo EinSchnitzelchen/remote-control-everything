@@ -111,7 +111,8 @@ def capabilities(dev: Device, inv: Inventory) -> dict[str, Any]:
         elif cls.needs_login:
             entry["logged_in"] = inst.is_logged_in()
             if not entry["logged_in"]:
-                entry["next_step"] = f"rce login {name}   (user runs this in their own terminal)"
+                entry["next_step"] = (f"rce login {name}   (the user does this: the login form on this device's page in the "
+                                      f"phone remote, or this command in their own terminal)")
         if missing and cloud_blocked:
             entry.update(missing_package=missing, install=f"rce setup {cls.extra or name}")
         entry["ready"] = bool(entry.get("available")) and (entry.get("paired") is not False) and \
@@ -199,11 +200,14 @@ def login_form(adapter_name: str) -> dict[str, Any] | None:
     if not getattr(cls, "login_fields", None) or not cls.login_on_phone:
         return None
     return {"adapter": adapter_name, "label": cls.label, "cloud": cloud.describe(cls),
+            "intro": cls.login_intro or None, "per_device": cls.login_per_device,
             "fields": [{k: v for k, v in f.items() if k != "default"} | ({"default": f["default"]} if f.get("default") else {})
                        for f in cls.login_fields]}
 
 
-def login_submit(adapter_name: str, values: dict[str, str]) -> dict[str, Any]:
+def login_submit(adapter_name: str, values: dict[str, str], device_id: str | None = None) -> dict[str, Any]:
+    """Run an adapter's login with the values of the phone form. `device_id` is the device page the
+    form was on; a per-device login is stored for that device."""
     try:
         cls = load(adapter_name)
     except AdapterNotFound:
@@ -216,11 +220,18 @@ def login_submit(adapter_name: str, values: dict[str, str]) -> dict[str, Any]:
                 "hint": f"rce login {adapter_name}"}
     if cloud.blocked(cls):
         return cloud.refusal(cls)
+    clean = {k: str(v) for k, v in values.items() if k != "device"}
+    if cls.login_per_device:
+        if not device_id:
+            return {"ok": False, "message": "this login belongs to one device: open it on that device's page"}
+        clean["device"] = str(device_id)
     try:
-        ok, message = cls.login_with({k: str(v) for k, v in values.items()})
+        ok, message = cls.login_with(clean)
     except Exception as exc:
         return {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
-    return {"ok": ok, "message": message}
+    if ok is None:                            # one more step: the form stays open
+        return {"ok": False, "pending": True, "message": message}
+    return {"ok": bool(ok), "message": message}
 
 
 def pair_start(dev: Device, inv: Inventory, adapter: str | None = None, force: bool = False) -> dict[str, Any]:

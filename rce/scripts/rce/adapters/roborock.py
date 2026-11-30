@@ -121,35 +121,52 @@ class Adapter(BaseAdapter):
         ]
 
     # ---- login ------------------------------------------------------------------------
-    @classmethod
-    def login(cls) -> bool:
-        from ..secrets import set_secret
-        email = cls.prompt_credentials([("Roborock account e-mail", False)])["Roborock account e-mail"].strip()
-        if not email:
-            print("e-mail required")
-            return False
-        mode = input("Log in with an e-mail [c]ode or your [p]assword? [c/p]: ").strip().lower() or "c"
-        try:
-            data = asyncio.run(cls._cloud_login(email, mode))
-        except Exception as exc:
-            print(f"login failed: {type(exc).__name__}: {exc}")
-            return False
-        set_secret(cls.login_key, data)
-        names = ", ".join(d["name"] for d in data["home_data_devices"]) or "none"
-        print(f"stored credentials for {len(data['home_data_devices'])} robot(s): {names}")
-        return True
+    login_intro = ("Roborock account, used once to fetch the robots' local keys. Leave code and password empty "
+                   "to get a login code by e-mail, then enter the code.")
+    login_fields = [
+        {"name": "email", "label": "Roborock account e-mail", "secret": False},
+        {"name": "code", "label": "code from the e-mail", "secret": False, "numeric": True, "optional": True},
+        {"name": "password", "label": "or your Roborock password instead of a code", "secret": True, "optional": True},
+    ]
+    # Roborock ties an e-mailed code to the client that asked for it, so that client is kept until
+    # the code comes back (same process: one `rce login`, or the phone remote's server).
+    _pending_clients: dict = {}
 
     @classmethod
-    async def _cloud_login(cls, email: str, mode: str) -> dict:
+    def login_with(cls, values: dict[str, str]) -> tuple[bool | None, str]:
+        from ..secrets import set_secret
+        email = values.get("email", "").strip()
+        code = "".join(values.get("code", "").split())
+        password = values.get("password", "")
+        if not email:
+            return False, "e-mail required"
+        try:
+            if not code and not password:
+                asyncio.run(cls._client(email).request_code())
+                return None, f"A login code was e-mailed to {email}. Enter it and log in again."
+            data = asyncio.run(cls._cloud_login(email, password=password or None, code=code or None))
+        except Exception as exc:
+            return False, f"login failed: {type(exc).__name__}: {exc}"
+        set_secret(cls.login_key, data)
+        names = ", ".join(d["name"] for d in data["home_data_devices"]) or "none"
+        return True, f"stored credentials for {len(data['home_data_devices'])} robot(s): {names}"
+
+    @classmethod
+    def _client(cls, email: str):
         from roborock.web_api import RoborockApiClient
-        client = RoborockApiClient(email)
-        if mode.startswith("p"):
-            password = cls.prompt_credentials([("password", True)])["password"]
+        client = cls._pending_clients.get(email)
+        if client is None:
+            client = cls._pending_clients[email] = RoborockApiClient(email)
+        return client
+
+    @classmethod
+    async def _cloud_login(cls, email: str, password: str | None = None, code: str | None = None) -> dict:
+        client = cls._client(email)
+        if password:
             user_data = await client.pass_login(password)
         else:
-            await client.request_code()
-            code = cls.prompt_credentials([("code from the e-mail", False)])["code from the e-mail"].strip()
             user_data = await client.code_login(code)
+        cls._pending_clients.pop(email, None)
         home = None
         for getter in ("get_home_data_v3", "get_home_data_v2", "get_home_data"):
             try:

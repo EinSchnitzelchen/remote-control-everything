@@ -89,31 +89,27 @@ class Adapter(BaseAdapter):
         ]
 
     # ---- login ------------------------------------------------------------------------
+    login_per_device = True
+    login_intro = "The device token: 32 hex characters, from 'miiocli cloud' (Xiaomi account) or an app backup."
+    login_fields = [{"name": "token", "label": "miIO device token", "secret": True}]
+
     @classmethod
-    def login(cls) -> bool:
-        from ..inventory import Inventory
+    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
         from ..secrets import set_secret
-        values = cls.prompt_credentials([("device id (from 'rce list')", False), ("32-hex token", True)],
-                                        "miIO device token. Get it with 'miiocli cloud' (Xiaomi account) or an app backup.")
-        dev_id = values["device id (from 'rce list')"].strip()
-        token = values["32-hex token"].strip()
+        token = values.get("token", "").strip()
         if not _TOKEN.match(token):
-            print("the token must be 32 hex characters")
-            return False
-        inv = Inventory()
-        dev = inv.devices.get(dev_id)
-        if dev is None:
-            print(f"unknown device id '{dev_id}'")
-            return False
+            return False, "the token must be 32 hex characters"
+        found = cls.login_device(values)
+        if found is None:
+            return False, f"unknown device id '{values.get('device', '')}'"
+        inv, dev = found
         inst = cls(dev, inv)
         try:
             info = asyncio.run(inst._verify(token))
         except Exception as exc:
-            print(f"the device did not accept the token: {type(exc).__name__}: {exc}")
-            return False
+            return False, f"the device did not accept the token: {type(exc).__name__}: {exc}"
         set_secret(inst.secret_key, {"token": token, "model": info.get("model")})
-        print(f"stored token for {info.get('model') or dev_id}")
-        return True
+        return True, f"stored token for {info.get('model') or dev.id}"
 
     async def _verify(self, token: str) -> dict:
         self.require()

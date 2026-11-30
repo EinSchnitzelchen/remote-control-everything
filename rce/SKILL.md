@@ -43,8 +43,11 @@ plain language. Run every command from the skill directory as
 4. **Codes shown on a device may go through chat; passwords never.** A 6-digit TV code or a Hue
    button press is single-use and visible to the user, so they can tell you and you pass it to
    `rce pair --pin`. Account passwords, router passwords and Windows credentials are different:
-   never ask for them, never accept them if offered, never repeat them. Those go through
-   `rce login <adapter>`, which the **user runs in their own terminal**; it prompts with getpass.
+   never ask for them, never accept them if offered, never repeat them. The **user types them
+   themselves**, in one of two places, whichever they have at hand: the login form on the device's
+   page in the phone remote (every login has one; `rce serve --url` prints the link), or
+   `rce login <adapter>` in their own terminal. A user who talks to you from their phone cannot
+   reach a terminal on the PC: give them the phone remote's link and the name of the device.
 5. **Confirm-first actions.** Actions marked `"confirm": true` in `capabilities` (shutdown,
    reboot, `run` on a PC, delete-like things) need the user's explicit yes **for that specific
    command**. Show the exact command, wait for the yes, then re-run with `--yes`. For `run`,
@@ -180,8 +183,11 @@ Give the user the printed link to open on the phone (same Wi-Fi) and suggest "Ad
 Screen". The link carries the access token once; the page remembers it. The page shows every
 controllable device from the last scan and builds a remote from its capabilities: TVs get a
 classic layout (power, volume, d-pad, apps), other devices a button grid. Confirm-first actions
-ask on the phone. It uses the same adapters, inventory and pairing state as the CLI, so pair
-and login steps still happen through you or the user's terminal.
+ask on the phone. It uses the same adapters, inventory and pairing state as the CLI. Every one-time
+step can be done on that page without the PC: pairing (start, type the code), each login (a form
+on the device's page; a login that needs a second step, such as an e-mailed code, keeps the form
+open) and the decision about a vendor cloud. The page is plain HTTP inside the home network and
+says so next to a password field.
 
 Limits to tell the user: the PC must be awake and on the same network as the devices; the
 first start may trigger a Windows Firewall prompt for Python (allow on private networks); the

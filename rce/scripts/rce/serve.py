@@ -248,8 +248,11 @@ class RemoteHandler(BaseHTTPRequestHandler):
             if parts[3] == "capabilities":
                 report = api.capabilities(dev, inv)
                 for a in report["adapters"]:
+                    form = api.login_form(a["adapter"]) is not None
                     if a.get("needs_login") and a.get("logged_in") is False:
-                        a["login_form"] = api.login_form(a["adapter"]) is not None
+                        a["login_form"] = form
+                    elif form and not a.get("needs_login"):
+                        a["login_optional"] = True      # a device password that only some owners set
                 self._send(200, report)
                 return
             if parts[3] == "pair":
@@ -314,8 +317,8 @@ class RemoteHandler(BaseHTTPRequestHandler):
         if len(parts) == 3 and parts[1] == "login":
             values = body.get("values") or {}
             with self.lock:
-                res = api.login_submit(parts[2], values)
-            self._send(200 if res.get("ok") else 400, res)
+                res = api.login_submit(parts[2], values, body.get("device"))
+            self._send(200 if res.get("ok") or res.get("pending") else 400, res)
             return
         if len(parts) == 4 and parts[1] == "devices" and parts[3] == "pair":
             from . import pairing

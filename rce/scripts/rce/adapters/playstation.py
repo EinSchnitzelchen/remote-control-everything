@@ -136,7 +136,7 @@ class Adapter(BaseAdapter):
 
     def _not_logged_in(self) -> Result:
         return Result(False, "no PSN credential stored for this console",
-                      hint=f"ask the user to run in their own terminal: rce login playstation   (device {self.device.id})")
+                      hint=f"ask the user to log in: the form on this device's page in the phone remote, or in their own terminal: rce login playstation   (device {self.device.id})")
 
     def _models(self, creds: dict[str, Any] | None = None) -> list[str]:
         """Which generation(s) to talk to: stored at login, guessed from the name, else both."""
@@ -173,21 +173,48 @@ class Adapter(BaseAdapter):
                 "running_app_id": reply.get("running-app-titleid")}
 
     # ---- interactive login (user terminal only) ----------------------------------------
+    login_per_device = True
+    login_intro = ("The 64-character PSN credential from the PS4 Second Screen app (or from Home Assistant). "
+                   "Capturing it from the app needs `rce login playstation` on the PC.")
+    login_fields = [
+        {"name": "credential", "label": "PSN credential (64 hex characters)", "secret": True},
+        {"name": "model", "label": "model ps4|ps5 (empty = detect)", "secret": False, "optional": True},
+    ]
+
+    @classmethod
+    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
+        from ..secrets import get_secret, set_secret
+        found = cls.login_device(values)
+        if found is None:
+            return False, "unknown device id"
+        inv, dev = found
+        model = values.get("model", "").strip().lower()
+        if model and model not in PORTS:
+            return False, "model must be ps4 or ps5"
+        credential = values.get("credential", "").strip()
+        if not _CRED.match(credential):
+            return False, "that does not look like a credential (64 hex characters)"
+        creds: dict[str, Any] = {"credential": credential}
+        if model:
+            creds["model"] = model
+        probe = cls(dev, inv)
+        reply = asyncio.run(probe._probe(probe._models(creds)))
+        state = cls._state(reply)
+        note = f"console answers: {state['power']}" + (
+            f" ({state.get('host_name')}, {state.get('model')})" if reply else
+            " - stored anyway; wake needs the console in rest mode, not fully off")
+        if reply and reply.get("model"):
+            creds["model"] = reply["model"]
+        set_secret(probe._login_key(), creds)
+        index = get_secret(cls.login_key) or {}
+        set_secret(cls.login_key, {"devices": sorted(set(index.get("devices", [])) | {dev.id})})
+        return True, f"{note}. Credential for {dev.id} stored in the OS credential store"
+
     @classmethod
     def login(cls) -> bool:
-        from ..inventory import Inventory
-        from ..secrets import get_secret, set_secret
-        inv = Inventory()
-        consoles = [d for d in inv.devices.values() if "playstation" in d.adapters] or list(inv.devices.values())
-        if not consoles:
-            print("no devices in the inventory yet; run 'rce discover' first")
-            return False
-        print("Consoles:")
-        for d in consoles:
-            print(f"  {d.id:28} {d.ip:16} {d.name}")
-        dev = inv.resolve(input("device id: ").strip())
-        if dev is None:
-            print("unknown device id")
+        """Terminal: can also capture the credential from the PS4 Second Screen app."""
+        device = cls.ask_device()
+        if device is None:
             return False
         model = input("model ps4|ps5 (empty = detect): ").strip().lower()
         if model and model not in PORTS:
@@ -198,7 +225,6 @@ class Adapter(BaseAdapter):
               "  [c] capture it now: this PC pretends to be a PS4 on UDP 987; open the PS4 Second Screen app\n"
               "      on your phone (same Wi-Fi) and pick the device named 'rce' (needs pyps4-2ndscreen)")
         choice = input("[p/c]: ").strip().lower()
-        credential = None
         if choice.startswith("c"):
             try:
                 from pyps4_2ndscreen.credential import Credentials
@@ -220,24 +246,9 @@ class Adapter(BaseAdapter):
                 return False
         else:
             credential = cls.prompt_credentials([("credential", True)])["credential"].strip()
-        if not _CRED.match(credential or ""):
-            print("that does not look like a credential (64 hex characters)")
-            return False
-        creds: dict[str, Any] = {"credential": credential}
-        if model:
-            creds["model"] = model
-        probe = cls(dev, inv)
-        reply = asyncio.run(probe._probe(probe._models(creds)))
-        state = cls._state(reply)
-        print(f"console answers: {state['power']}" + (f" ({state.get('host_name')}, {state.get('model')})" if reply else
-                                                      " - stored anyway; wake needs the console in rest mode, not fully off"))
-        if reply and reply.get("model"):
-            creds["model"] = reply["model"]
-        set_secret(probe._login_key(), creds)
-        index = get_secret(cls.login_key) or {}
-        set_secret(cls.login_key, {"devices": sorted(set(index.get("devices", [])) | {dev.id})})
-        print(f"stored the credential for {dev.id} in the OS credential store")
-        return True
+        ok, message = cls.login_with({"device": device, "credential": credential or "", "model": model})
+        print(message)
+        return bool(ok)
 
     # ---- contract ---------------------------------------------------------------------
     def capabilities(self) -> list[Action]:

@@ -95,44 +95,33 @@ class Adapter(BaseAdapter):
         ]
 
     # ---- login ------------------------------------------------------------------------
+    login_per_device = True
+    login_intro = ("The key you set on the TV: Settings > Network > Home Network > IP Control > Pre-Shared Key "
+                   "(authentication 'Normal and Pre-Shared Key').")
+    login_fields = [{"name": "psk", "label": "Pre-Shared Key of the TV", "secret": True}]
+
     @classmethod
-    def login(cls) -> bool:
-        """Interactive: pick the TV, enter its PSK, verify, store in the OS keyring."""
-        from ..inventory import Inventory
-        inv = Inventory()
-        devices = [d for d in inv.devices.values() if cls.name in (d.adapters or [])] or list(inv.devices.values())
-        if not devices:
-            print("No devices in the inventory yet. Run 'rce discover' first.")
-            return False
-        print("Which TV? (enter the id or number)")
-        for i, d in enumerate(devices, 1):
-            print(f"  {i:>2}  {d.id:<28} {d.ip:<15} {d.name}")
-        ref = input("device: ").strip()
-        dev = inv.resolve(ref) or (devices[int(ref) - 1] if ref.isdigit() and 0 < int(ref) <= len(devices) else None)
-        if dev is None:
-            print(f"unknown device '{ref}'")
-            return False
-        values = cls.prompt_credentials([("psk", True)],
-                                        intro="Pre-Shared Key from the TV (Settings > Network > Home Network > "
-                                              "IP Control > Pre-Shared Key):")
-        psk = values["psk"].strip()
+    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
+        """Verify the TV's PSK and store it in the OS keyring."""
+        found = cls.login_device(values)
+        if found is None:
+            return False, f"unknown device '{values.get('device', '')}'"
+        _, dev = found
+        psk = values.get("psk", "").strip()
         if not psk:
-            print("empty key")
-            return False
+            return False, "empty key"
         try:
             info = asyncio.run(cls._verify(dev.ip, dev.mac, psk))
         except Exception as exc:
-            print(f"verification failed: {type(exc).__name__}: {exc}")
-            print("Check that IP Control authentication is 'Normal and Pre-Shared Key' and the key matches.")
-            return False
+            return False, (f"verification failed: {type(exc).__name__}: {exc}. Check that IP Control "
+                           f"authentication is 'Normal and Pre-Shared Key' and the key matches.")
         from ..secrets import get_secret, set_secret
         set_secret(_device_login_key(dev.id), {"psk": psk})
         index = (get_secret(cls.login_key) or {}) if cls.login_key else {}
         known = set(index.get("devices", []))
         known.add(dev.id)
         cls.store_login({"devices": sorted(known)})
-        print(f"stored key for {dev.name} ({info.get('model', '?')}, {info.get('name', '')})")
-        return True
+        return True, f"stored key for {dev.name} ({info.get('model', '?')}, {info.get('name', '')})"
 
     @classmethod
     async def _verify(cls, ip: str, mac: str | None, psk: str) -> dict:

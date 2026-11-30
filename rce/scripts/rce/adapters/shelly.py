@@ -48,27 +48,25 @@ class Adapter(BaseAdapter):
         ]
 
     # ---- login (optional device password) --------------------------------------------
+    login_per_device = True
+    login_intro = "Only for a Shelly that has a password set (the user is 'admin' on Gen2)."
+    login_fields = [{"name": "password", "label": "Shelly device password", "secret": True}]
+
     @classmethod
-    def login(cls) -> bool:
-        from ..inventory import Inventory
+    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
         from ..secrets import set_secret
-        values = cls.prompt_credentials([("device id (from 'rce list')", False), ("password", True)],
-                                        "Shelly device password (leave the device id exact; user is 'admin' on Gen2).")
-        dev_id = values["device id (from 'rce list')"].strip()
-        password = values["password"]
-        inv = Inventory()
-        dev = inv.devices.get(dev_id)
-        if dev is None:
-            print(f"unknown device id '{dev_id}'")
-            return False
+        found = cls.login_device(values)
+        if found is None:
+            return False, f"unknown device id '{values.get('device', '')}'"
+        inv, dev = found
+        password = values.get("password", "")
+        if not password:
+            return False, "the password is empty"
         inst = cls(dev, inv)
-        ok = asyncio.run(inst._verify(password))
-        if not ok:
-            print("the device rejected that password")
-            return False
+        if not asyncio.run(inst._verify(password)):
+            return False, "the device rejected that password"
         set_secret(inst.secret_key, {"password": password})
-        print("stored")
-        return True
+        return True, f"stored the password for {dev.name}"
 
     async def _verify(self, password: str) -> bool:
         try:
@@ -195,7 +193,7 @@ class Adapter(BaseAdapter):
 
     def _need_password(self) -> Result:
         return Result(False, "the Shelly asks for a password",
-                      hint=f"ask the user to run: rce login shelly  (device id {self.device.id})")
+                      hint=f"ask the user to log in: the form on this device's page in the phone remote, or in their own terminal: rce login shelly  (device id {self.device.id})")
 
     # ---- actions ----------------------------------------------------------------------
     async def do(self, action: str, args: list[str]) -> Result:

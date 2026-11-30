@@ -207,29 +207,84 @@ class BaseAdapter:
             return False
 
     # Adapters that need an account or device password declare `login_fields` and implement
-    # `login_with(values)`; the default `login()` prompts for those fields on a terminal, and the
-    # phone remote renders them as a form. Store tokens / local keys, never passwords that are
-    # not needed again. Adapters may still override login() for fully custom flows.
-    login_fields: list[dict[str, Any]] = []     # [{"name", "label", "secret": bool, "default": str}]
+    # `login_with(values)`. The user may only have their phone at hand, so this is the one login
+    # every adapter must have: the phone remote renders the fields as a form, and the default
+    # `login()` asks for the same fields on a terminal. Store tokens / local keys, never passwords
+    # that are not needed again. An adapter may override login() to offer more on a terminal (a
+    # capture mode, a choice of routes); it still ends in login_with().
+    #   field: {"name", "label", "secret": bool, "default": str, "numeric": bool, "optional": bool}
+    login_fields: list[dict[str, Any]] = []
+    # One or two sentences shown above the fields: where the user finds what is asked for, and
+    # whether a password is kept.
+    login_intro: str = ""
+    # True: the login belongs to ONE device (a TV's key, a PC's account). login_with() then gets
+    # that device's id as values["device"]: the phone remote sends the page it is on, a terminal asks.
+    login_per_device: bool = False
 
     @classmethod
-    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
+    def login_with(cls, values: dict[str, str]) -> tuple[bool | None, str]:
+        """(True, text) stored; (False, text) refused; (None, text) one more step, e.g. a code was
+        e-mailed: the form stays open and is sent again with the missing field filled in."""
         raise NotImplementedError(f"{cls.name} has no non-interactive login")
+
+    @classmethod
+    def login_device(cls, values: dict[str, str]):
+        """(inventory, device) for a per-device login, or None when the id is unknown."""
+        from ..inventory import Inventory
+        ref = str(values.get("device") or "").strip()
+        if not ref:
+            return None
+        inv = Inventory()
+        dev = inv.resolve(ref)
+        return (inv, dev) if dev is not None else None
+
+    @classmethod
+    def ask_device(cls) -> str | None:
+        """Terminal: let the user pick the device a per-device login is for."""
+        from ..inventory import Inventory
+        inv = Inventory()
+        devices = [d for d in inv.devices.values() if cls.name in (d.adapters or [])] or list(inv.devices.values())
+        if not devices:
+            print("No devices in the inventory yet. Run 'rce discover' first.")
+            return None
+        print("Which device? (enter the id or the number)")
+        for i, d in enumerate(devices, 1):
+            print(f"  {i:>2}  {d.id:<28} {d.ip or '':<15} {d.name}")
+        ref = input("device: ").strip()
+        dev = inv.resolve(ref) if ref else None
+        if dev is None and ref.isdigit() and 0 < int(ref) <= len(devices):
+            dev = devices[int(ref) - 1]
+        if dev is None:
+            print(f"unknown device '{ref}'")
+            return None
+        return dev.id
 
     @classmethod
     def login(cls) -> bool:
         if not cls.login_fields:
             print(f"adapter '{cls.name}' has no login step")
             return False
-        values = cls.prompt_credentials(
-            [(f["label"] + (f" (default {f['default']})" if f.get("default") else ""), bool(f.get("secret")))
-             for f in cls.login_fields])
-        by_name = {}
-        for f, (label, raw) in zip(cls.login_fields, values.items()):
-            by_name[f["name"]] = raw.strip() or f.get("default", "")
-        ok, message = cls.login_with(by_name)
-        print(message)
-        return ok
+        by_name: dict[str, str] = {}
+        if cls.login_per_device:
+            device = cls.ask_device()
+            if device is None:
+                return False
+            by_name["device"] = device
+        intro = cls.login_intro
+        for _ in range(3):                    # a login may need a second round (an e-mailed code)
+            asked = [f for f in cls.login_fields if not by_name.get(f["name"])]
+            values = cls.prompt_credentials(
+                [(f["label"] + (f" (default {f['default']})" if f.get("default") else ""), bool(f.get("secret")))
+                 for f in asked], intro=intro)
+            for f, raw in zip(asked, values.values()):
+                value = raw if f.get("secret") else raw.strip()
+                by_name[f["name"]] = value or f.get("default", "")
+            ok, message = cls.login_with(by_name)
+            print(message)
+            if ok is not None:
+                return bool(ok)
+            intro = ""
+        return False
 
     # ---- contract ---------------------------------------------------------------------
     def capabilities(self) -> list[Action]:

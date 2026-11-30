@@ -9,7 +9,7 @@ Assistant's "Alexa Devices" integration uses). That makes it a CLOUD adapter:
   - the interface is the Alexa app's, not a published API; Amazon can change or block it
   - it is refused until the user agreed (`rce cloud allow alexa`, see rce/cloud.py and SKILL.md rule 3)
 
-Login (`rce login alexa`, in the user's own terminal): e-mail, password and the 6-digit code of an
+Login (the form on the Echo's page in the phone remote, or `rce login alexa` in the user's own terminal): e-mail, password and the 6-digit code of an
 authenticator app (Amazon two-step verification must use an app; SMS codes do not work here).
 The password is used for that one request. Stored in the OS credential store: the tokens and
 cookies Amazon issued for this "device registration", and the account's device list.
@@ -30,7 +30,8 @@ from .. import cloud, sidecar
 from .base import Action, Arg, BaseAdapter, Result
 
 SIDECAR = "alexa"
-LOGIN_HINT = "the user runs `rce login alexa` in their own terminal"
+LOGIN_HINT = ("the user logs in on the Echo's page in the phone remote, or runs `rce login alexa` in "
+              "their own terminal")
 _MEDIA = {"play": "play", "pause": "pause", "stop": "stop", "next": "next", "previous": "previous"}
 _ERRORS = {
     "CannotAuthenticate": ("Amazon did not accept the login", LOGIN_HINT + " again (password, or the code expired)"),

@@ -93,28 +93,27 @@ class Adapter(BaseAdapter):
         ]
 
     # ---- login ------------------------------------------------------------------------
+    login_per_device = True
+    login_intro = "The device's native API key: `api: encryption: key:` in its ESPHome YAML."
+    login_fields = [{"name": "key", "label": "ESPHome encryption key", "secret": True}]
+
     @classmethod
-    def login(cls) -> bool:
-        from ..inventory import Inventory
+    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
         from ..secrets import set_secret
-        values = cls.prompt_credentials([("device id (from 'rce list')", False), ("encryption key (api: encryption: key:)", True)],
-                                        "ESPHome native API key for one device.")
-        dev_id = values["device id (from 'rce list')"].strip()
-        key = values["encryption key (api: encryption: key:)"].strip()
-        inv = Inventory()
-        dev = inv.devices.get(dev_id)
-        if dev is None:
-            print(f"unknown device id '{dev_id}'")
-            return False
+        found = cls.login_device(values)
+        if found is None:
+            return False, f"unknown device id '{values.get('device', '')}'"
+        inv, dev = found
+        key = values.get("key", "").strip()
+        if not key:
+            return False, "the key is empty"
         inst = cls(dev, inv)
         try:
             info = asyncio.run(inst._verify(key))
         except Exception as exc:
-            print(f"could not connect with that key: {type(exc).__name__}: {exc}")
-            return False
+            return False, f"could not connect with that key: {type(exc).__name__}: {exc}"
         set_secret(inst.secret_key, {"noise_psk": key, "name": info.get("name")})
-        print(f"stored key for {info.get('name') or dev_id}")
-        return True
+        return True, f"stored key for {info.get('name') or dev.id}"
 
     async def _verify(self, key: str) -> dict:
         client = self._client(key)

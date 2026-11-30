@@ -40,11 +40,26 @@ Rules that keep the CLI and SKILL.md honest:
   "Press Allow on the TV")` and poll the library until it succeeds or ~90 s pass. Store what the
   next connection needs with `self.save_creds(...)` (goes to `~/.rce/devices.json`, user-only
   permissions) or in `self.cert_paths()` for certificates. **Never store account passwords there.**
-- **Login** (accounts, device passwords): implement `@classmethod login(cls) -> bool` using
-  `cls.prompt_credentials([...])`; verify against the device/cloud; then `cls.store_login({...})`
-  (OS keyring via `keyring`). Prefer storing a derived token or local key over the password; store
-  the password only when the protocol needs it on every connection (Kasa/Tapo, WinRM, TR-064).
-  `rce login` refuses to run without a TTY, so this code never runs from Claude.
+- **Login** (accounts, device passwords): declare `login_fields` and implement
+  `@classmethod login_with(cls, values) -> (ok, message)`: verify against the device/cloud, then
+  `cls.store_login({...})` (OS keyring via `keyring`). This is the only login an adapter needs:
+  the phone remote renders the fields as a form (the user may only have their phone at hand) and
+  `rce login` asks for the same fields on a terminal. `rce login` refuses to run without a TTY and
+  the form is filled in by the user, so this code never gets a password from Claude.
+  - `login_intro`: where the user finds what is asked for, and whether a password is kept.
+  - `login_per_device = True` when the login belongs to one device (a TV's key, a PC's account):
+    `cls.login_device(values)` returns `(inventory, device)`; the phone sends the page it is on,
+    the terminal asks which device.
+  - Return `(None, message)` when one more step is needed (a code was e-mailed): the form stays
+    open and is sent again. Field keys: `secret`, `default`, `numeric`, `optional`.
+  - Add the German text of every label and intro to `fields` in `web/remote.html`
+    (`tests/test_phone_login.py` checks it).
+  - Override `login()` only to offer more on a terminal (capture mode, a choice of routes); it
+    must still end in `login_with()`.
+  - Prefer storing a derived token or local key over the password; store the password only when
+    the protocol needs it on every connection (Kasa/Tapo, WinRM, TR-064), and say so in the intro.
+  - A password that is optional on the device (Shelly, Tasmota): keep `needs_login = False`; the
+    phone remote then offers the form folded away.
 - **Cloud use**: local first. If any part of the adapter talks to a vendor's servers, declare it
   in a class attribute, because the user decides about it (SKILL.md rule 3, `rce/cloud.py`):
   ```python
@@ -56,8 +71,8 @@ Rules that keep the CLI and SKILL.md honest:
   `control` adapters are refused by `rce.api` until `rce cloud allow <adapter>`; also check
   `cloud.blocked(type(self))` in your own request path. `fallback` adapters must test
   `cloud.is_allowed(self.name)` before leaving the local route. Do not build a cloud adapter for a
-  device that has a usable local API. Set `login_on_phone = False` when the login asks for an
-  account password that guards more than the devices (the phone remote is plain HTTP).
+  device that has a usable local API. `login_on_phone = False` takes a login off the phone
+  remote; it is an escape hatch for a flow that cannot be a form, not a default for cloud logins.
 - **Sidecar environments**: when the library needs a newer Python than rce's minimum, start
   `requirements-<extra>.txt` with `# python>=3.13`. `bootstrap.py` then installs it into
   `scripts/.venv-<extra>` (an installed interpreter if one is new enough, otherwise one fetched by

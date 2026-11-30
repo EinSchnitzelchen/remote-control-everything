@@ -87,7 +87,7 @@ class Adapter(BaseAdapter):
 
     def _not_logged_in(self) -> Result:
         return Result(False, "no FRITZ!Box credentials stored",
-                      hint="ask the user to run in their own terminal: rce login fritz")
+                      hint="ask the user to log in: the form on this device's page in the phone remote, or in their own terminal: rce login fritz")
 
     @staticmethod
     def _error(exc: Exception) -> Result:
@@ -105,37 +105,37 @@ class Adapter(BaseAdapter):
                            "'rce show' and the address stored by 'rce login fritz'")
 
     # ---- interactive login (user terminal only) ----------------------------------------
+    login_intro = ("TR-064 needs the router user and password on every call; both are stored in the OS "
+                   "credential store. Create a dedicated user under System > FRITZ!Box Users if you prefer.")
+    login_fields = [
+        {"name": "address", "label": "FRITZ!Box address (empty = your router)", "secret": False, "optional": True},
+        {"name": "username", "label": "FRITZ!Box user", "secret": False, "optional": True},
+        {"name": "password", "label": "FRITZ!Box password", "secret": True},
+    ]
+
     @classmethod
-    def login(cls) -> bool:
+    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
         if cls.dependency_missing():
-            print("fritzconnection is not installed; run: rce setup fritz")
-            return False
+            return False, "fritzconnection is not installed; run: rce setup fritz"
         gateway = None
         try:
             from ..netinfo import detect
             gateway = detect().gateway
         except Exception:
             gateway = None
-        intro = ("TR-064 needs the router user and password on every call; both are stored in the OS "
-                 "credential store. Create a dedicated user under System > FRITZ!Box Users if you prefer.")
-        values = cls.prompt_credentials(
-            [(f"FRITZ!Box address (default {gateway or 'fritz.box'})", False), ("username", False), ("password", True)],
-            intro=intro)
-        address = values[f"FRITZ!Box address (default {gateway or 'fritz.box'})"].strip() or gateway or "fritz.box"
-        creds = {"username": values["username"].strip(), "password": values["password"], "address": address}
-        print(f"verifying against {address} ...")
+        address = values.get("address", "").strip() or gateway or "fritz.box"
+        creds = {"username": values.get("username", "").strip(), "password": values.get("password", ""),
+                 "address": address}
         try:
             from fritzconnection import FritzConnection
             fc = FritzConnection(address=address, user=creds["username"], password=creds["password"], timeout=TR064_TIMEOUT)
             info = fc.call_action("DeviceInfo1", "GetInfo")      # first authenticated call
         except Exception as exc:
             res = cls._error(exc)
-            print(f"failed: {res.message}" + (f"  ({res.hint})" if res.hint else ""))
-            return False
-        print(f"ok: {info.get('NewModelName')} (FRITZ!OS {info.get('NewSoftwareVersion')})")
+            return False, f"failed: {res.message}" + (f"  ({res.hint})" if res.hint else "")
         cls.store_login(creds)
-        print("stored FRITZ!Box credentials in the OS credential store")
-        return True
+        return True, (f"ok: {info.get('NewModelName')} (FRITZ!OS {info.get('NewSoftwareVersion')}); "
+                      f"credentials stored in the OS credential store")
 
     # ---- contract ---------------------------------------------------------------------
     def capabilities(self) -> list[Action]:

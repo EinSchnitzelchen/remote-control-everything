@@ -100,8 +100,9 @@ Add `--json` (or pipe the output) for machine-readable results.
   means, `rce cloud allow alexa` records your yes, `rce cloud revoke` and `rce logout` undo it.
   Without it such an adapter sends nothing and installs nothing. `rce cloud list` shows every
   adapter that touches a cloud and how.
-- Codes shown on a device (TV PIN) may be relayed through Claude; passwords are entered only in
-  your own terminal via `rce login`, stored in the OS keyring (Windows Credential Manager,
+- Codes shown on a device (TV PIN) may be relayed through Claude; passwords are typed by you
+  only, in the login form of the phone remote or in your own terminal via `rce login`, and what
+  has to be kept is stored in the OS keyring (Windows Credential Manager,
   macOS Keychain, Secret Service), never in chat or in `devices.json`.
 - Destructive actions (shutdown, reboot, remote shell commands) require `--yes`; the skill
   instructs Claude to show the exact command and get your approval first.

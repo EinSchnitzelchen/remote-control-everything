@@ -51,31 +51,29 @@ class Adapter(BaseAdapter):
         ]
 
     # ---- login (optional web password) ---------------------------------------------
+    login_per_device = True
+    login_intro = "Only for a Tasmota device with a web password (the user is always 'admin')."
+    login_fields = [{"name": "password", "label": "Tasmota web password", "secret": True}]
+
     @classmethod
-    def login(cls) -> bool:
-        from ..inventory import Inventory
+    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
         from ..secrets import set_secret
-        values = cls.prompt_credentials([("device id (from 'rce list')", False), ("web password", True)],
-                                        "Tasmota web password (user is always 'admin').")
-        dev_id = values["device id (from 'rce list')"].strip()
-        password = values["web password"]
-        inv = Inventory()
-        dev = inv.devices.get(dev_id)
-        if dev is None:
-            print(f"unknown device id '{dev_id}'")
-            return False
+        found = cls.login_device(values)
+        if found is None:
+            return False, f"unknown device id '{values.get('device', '')}'"
+        inv, dev = found
+        password = values.get("password", "")
+        if not password:
+            return False, "the password is empty"
         inst = cls(dev, inv)
         try:
             res = asyncio.run(inst._cmd("Status", password=password))
         except Exception as exc:
-            print(f"could not verify: {type(exc).__name__}: {exc}")
-            return False
+            return False, f"could not verify: {type(exc).__name__}: {exc}"
         if "WARNING" in res:
-            print(f"the device rejected the password: {res['WARNING']}")
-            return False
+            return False, f"the device rejected the password: {res['WARNING']}"
         set_secret(inst.secret_key, {"password": password})
-        print("stored")
-        return True
+        return True, f"stored the password for {dev.name}"
 
     def _password(self) -> str | None:
         try:
@@ -104,7 +102,7 @@ class Adapter(BaseAdapter):
 
     def _need_password(self) -> Result:
         return Result(False, "the device asks for its web password",
-                      hint=f"ask the user to run: rce login tasmota  (device id {self.device.id})")
+                      hint=f"ask the user to log in: the form on this device's page in the phone remote, or in their own terminal: rce login tasmota  (device id {self.device.id})")
 
     # ---- state ------------------------------------------------------------------------
     async def _state(self) -> dict:

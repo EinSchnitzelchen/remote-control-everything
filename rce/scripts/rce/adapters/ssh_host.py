@@ -101,42 +101,35 @@ class Adapter(BaseAdapter):
         return Result(False, f"ssh exited with {code}: {err.strip()[:300]}")
 
     # ---- interactive login (user terminal only) ----------------------------------------
+    login_per_device = True
+    login_intro = "SSH uses the keys / agent of the PC rce runs on; no password is stored."
+    login_fields = [{"name": "user", "label": "ssh user", "secret": False},
+                    {"name": "port", "label": "ssh port", "secret": False, "default": "22"}]
+
     @classmethod
-    def login(cls) -> bool:
-        from ..inventory import Inventory
+    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
         from ..secrets import get_secret, set_secret
-        inv = Inventory()
-        hosts = [d for d in inv.devices.values() if "ssh_host" in d.adapters] or list(inv.devices.values())
-        if not hosts:
-            print("no devices in the inventory yet; run 'rce discover' first")
-            return False
-        print("Hosts:")
-        for d in hosts:
-            print(f"  {d.id:28} {d.ip:16} {d.name}")
-        values = cls.prompt_credentials([("device id", False), ("ssh user", False), ("port (default 22)", False)],
-                                        intro="SSH uses your existing keys/agent; no password is stored.")
-        dev = inv.resolve(values["device id"].strip())
-        if dev is None:
-            print("unknown device id")
-            return False
-        port = values["port (default 22)"].strip() or "22"
+        found = cls.login_device(values)
+        if found is None:
+            return False, "unknown device id"
+        inv, dev = found
+        port = values.get("port", "").strip() or "22"
         if not port.isdigit():
-            print("port must be a number")
-            return False
-        settings = {"user": values["ssh user"].strip(), "port": int(port)}
+            return False, "port must be a number"
+        user = values.get("user", "").strip()
+        if not user:
+            return False, "the ssh user is missing"
+        settings = {"user": user, "port": int(port)}
         probe = cls(dev, inv)
-        print("verifying with 'ssh ... true' ...")
         code, _, err = asyncio.run(_run(probe._ssh_cmd("true", settings), timeout=20))
         if code != 0:
             res = cls._ssh_failure(code, err, dev.id)
-            print(f"failed: {res.message}" + (f"  ({res.hint})" if res.hint else ""))
-            return False
+            return False, f"failed: {res.message}" + (f"  ({res.hint})" if res.hint else "")
         set_secret(probe._settings_key(), settings)
         index = get_secret(cls.login_key) or {}
         ids = sorted(set(index.get("devices", [])) | {dev.id})
         set_secret(cls.login_key, {"devices": ids})
-        print(f"stored ssh settings for {dev.id} ({settings['user']}@{dev.ip}:{port})")
-        return True
+        return True, f"stored ssh settings for {dev.id} ({settings['user']}@{dev.ip}:{port})"
 
     # ---- contract ---------------------------------------------------------------------
     def capabilities(self) -> list[Action]:

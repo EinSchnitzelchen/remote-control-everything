@@ -6,7 +6,7 @@ Protocol (community-documented, used by Home Assistant's SonoffLAN):
 - when encrypt=true, `data` is AES-128-CBC with key = MD5(devicekey), random IV, both base64
 
 The devicekey is issued at pairing and only the eWeLink account knows it: `rce login ewelink`
-(user's own terminal) logs in once, downloads the device list with keys and stores the keys
+(user's own terminal, or the form in the phone remote) logs in once, downloads the device list with keys and stores the keys
 and a cloud token, never the password. Everything afterwards is local.
 """
 from __future__ import annotations

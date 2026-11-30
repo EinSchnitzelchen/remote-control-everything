@@ -27,7 +27,8 @@ Table of contents
 | C | No local way in: control through the vendor's cloud, only after the user agreed at setup | Amazon Echo / Alexa |
 | 3 | Detected and explained, no adapter | Tuya, Matter, HomeKit, Ecovacs, Blink, Ring, printers, NAS, phones |
 
-"Login" in Tier 2 always means: the user runs `rce login <adapter>` in their own terminal, the
+"Login" in Tier 2 always means: the user fills in the login form on the device's page in the
+phone remote, or runs `rce login <adapter>` in their own terminal; the
 adapter fetches a local key or token, and only that key is stored. Passwords are not persisted.
 
 **Local first, cloud by agreement.** rce prefers the local way wherever one exists. An adapter
@@ -300,7 +301,7 @@ Detected as `router` by default-gateway position and SSDP `InternetGatewayDevice
 - Discovery: Amazon OUI, TCP 55443, hostnames `echo-*` / `amazon-*`. Blink and Ring devices share the OUI and are told apart by their TLS certificate.
 - Library: `aioamazondevices` 18.x (Apache-2.0, the library behind Home Assistant's "Alexa Devices"). It needs Python 3.13+, so it is installed into its own environment (`scripts/.venv-alexa`) and driven through `rce/sidecars/alexa_helper.py`; see "Sidecar environments" in `adding-an-adapter.md`.
 - Consent: `rce cloud allow alexa`, after the user heard what it means: commands travel PC -> Amazon -> Echo, it needs internet, and it is the Alexa app's interface, not a published API, so Amazon may change it, demand a new login, or object to its use.
-- Login: `rce login alexa` in the user's own terminal: e-mail, password, and the 6-digit code of an authenticator app. Amazon's two-step verification must use an app for this; SMS codes do not work. Stored in the OS credential store: the tokens, cookies and device key Amazon issues for this registration (split over several entries because of their size) and the account's device list. The password is used once and not kept. Amazon shows the registration in the account's device list, where the user can remove it. The login form is deliberately not offered on the phone remote: it is served over plain HTTP.
+- Login: the form on the Echo's page in the phone remote, or `rce login alexa` in the user's own terminal: e-mail, password, and the 6-digit code of an authenticator app. Amazon's two-step verification must use an app for this; SMS codes do not work. Stored in the OS credential store: the tokens, cookies and device key Amazon issues for this registration (split over several entries because of their size) and the account's device list. The password is used once and not kept. Amazon shows the registration in the account's device list, where the user can remove it. The login form is deliberately not offered on the phone remote: it is served over plain HTTP.
 - Capabilities: speak, announce, `ask` (a request handled as if spoken, which reaches every device linked in the Alexa app), volume, play / pause / stop / next / previous, music by search phrase, routines, do-not-disturb, status (online, volume, what is playing).
 - Linking: Amazon does not tell which account device has which MAC address, so a LAN device is tied to an account device by name: automatically with one Echo, otherwise `do <echo> devices` and `do <echo> link "<name>"`.
 - Power-on: always on.

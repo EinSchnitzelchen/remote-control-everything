@@ -62,7 +62,7 @@ class Adapter(BaseAdapter):
 
     def _not_logged_in(self) -> Result:
         return Result(False, "no Windows credentials stored for this host",
-                      hint=f"ask the user to run in their own terminal: rce login windows_pc   (device {self.device.id})")
+                      hint=f"ask the user to log in: the form on this device's page in the phone remote, or in their own terminal: rce login windows_pc   (device {self.device.id})")
 
     # ---- WinRM ------------------------------------------------------------------------
     def _session(self, creds: dict[str, Any]):
@@ -131,24 +131,67 @@ class Adapter(BaseAdapter):
         return self._winrm_error(exc, self.device.id)
 
     # ---- interactive login (user terminal only) ----------------------------------------
+    login_per_device = True
+    login_intro = ("Windows account for remote commands over WinRM. Windows asks for the password on every call, "
+                   "so it is stored in the OS credential store. Leave the password empty to use SSH with keys instead.")
+    login_fields = [
+        {"name": "username", "label": "Windows user (DOMAIN\\user, PCNAME\\user or user)", "secret": False},
+        {"name": "password", "label": "Windows password (empty = SSH with keys)", "secret": True, "optional": True},
+        {"name": "transport", "label": "WinRM transport ntlm|basic", "secret": False, "default": "ntlm"},
+        {"name": "port", "label": "port (empty = 5985 for WinRM, 22 for SSH)", "secret": False, "optional": True},
+    ]
+
+    @classmethod
+    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
+        """Verify with `whoami` and store. `mode` is winrm or ssh; without it a password means WinRM."""
+        from ..secrets import get_secret, set_secret
+        found = cls.login_device(values)
+        if found is None:
+            return False, "unknown device id"
+        inv, dev = found
+        probe = cls(dev, inv)
+        mode = values.get("mode") or ("winrm" if values.get("password") else "ssh")
+        user = values.get("username", "").strip()
+        port = values.get("port", "").strip()
+        if not user:
+            return False, "the user name is missing"
+        if port and not port.isdigit():
+            return False, "port must be a number"
+        if mode == "ssh":
+            creds: dict[str, Any] = {"mode": "ssh", "user": user, "port": int(port or PORTS["ssh"])}
+            code, out, err = asyncio.run(probe._ssh(creds, "whoami", timeout=20))
+            if code != 0:
+                from .ssh_host import Adapter as Ssh
+                res = Ssh._ssh_failure(code, err, dev.id)
+                return False, f"failed: {res.message}" + (f"  ({res.hint})" if res.hint else "")
+        else:
+            if cls.dependency_missing():
+                return False, "pywinrm is not installed; run: rce setup windows_pc"
+            transport = values.get("transport", "").strip().lower() or "ntlm"
+            if transport not in ("ntlm", "basic"):
+                return False, "transport must be ntlm or basic"
+            creds = {"username": user, "password": values.get("password", ""), "transport": transport,
+                     "port": int(port or PORTS["winrm"])}
+            try:
+                code, out, err = asyncio.run(probe._winrm(creds, "whoami"))
+            except Exception as exc:
+                res = cls._winrm_error(exc, dev.id)
+                return False, f"failed: {res.message}" + (f"  ({res.hint})" if res.hint else "")
+            if code != 0:
+                return False, f"whoami failed with exit code {code}: {err.strip()[:200]}"
+        set_secret(probe._login_key(), creds)
+        index = get_secret(cls.login_key) or {}
+        ids = sorted(set(index.get("devices", [])) | {dev.id})
+        set_secret(cls.login_key, {"devices": ids})
+        return True, f"ok: {out.strip()}; stored {mode} credentials for {dev.id} in the OS credential store"
+
     @classmethod
     def login(cls) -> bool:
-        from ..inventory import Inventory
-        from ..secrets import get_secret, set_secret
-        inv = Inventory()
-        hosts = [d for d in inv.devices.values() if "windows_pc" in d.adapters] or list(inv.devices.values())
-        if not hosts:
-            print("no devices in the inventory yet; run 'rce discover' first")
+        """Terminal: looks at the PC's open ports first and offers SSH when WinRM is closed."""
+        device = cls.ask_device()
+        if device is None:
             return False
-        print("Windows hosts:")
-        for d in hosts:
-            print(f"  {d.id:28} {d.ip:16} {d.name}")
-        dev_id = input("device id: ").strip()
-        dev = inv.resolve(dev_id)
-        if dev is None:
-            print("unknown device id")
-            return False
-        probe = cls(dev, inv)
+        _, dev = cls.login_device({"device": device})
         winrm_open = asyncio.run(port_open(dev.ip, PORTS["winrm"]))
         ssh_open = asyncio.run(port_open(dev.ip, PORTS["ssh"]))
         mode = "winrm"
@@ -159,15 +202,9 @@ class Adapter(BaseAdapter):
         if mode == "ssh":
             values = cls.prompt_credentials([("ssh user", False), ("ssh port (default 22)", False)],
                                             intro="SSH mode: make sure your public key is in the user's authorized_keys on the PC.")
-            port = values["ssh port (default 22)"].strip() or "22"
-            creds: dict[str, Any] = {"mode": "ssh", "user": values["ssh user"].strip(), "port": int(port)}
+            data = {"device": dev.id, "mode": "ssh", "username": values["ssh user"],
+                    "port": values["ssh port (default 22)"]}
             print("verifying with 'ssh ... whoami' ...")
-            code, out, err = asyncio.run(probe._ssh(creds, "whoami", timeout=20))
-            if code != 0:
-                from .ssh_host import Adapter as Ssh
-                res = Ssh._ssh_failure(code, err, dev.id)
-                print(f"failed: {res.message}" + (f"  ({res.hint})" if res.hint else ""))
-                return False
         else:
             if cls.dependency_missing():
                 print("pywinrm is not installed; run: rce setup windows_pc")
@@ -176,30 +213,14 @@ class Adapter(BaseAdapter):
                 [("username (DOMAIN\\user, PCNAME\\user or user)", False), ("password", True),
                  ("transport ntlm|basic (default ntlm)", False), ("port (default 5985)", False)],
                 intro="WinRM needs the password on every call, so it is stored in the OS credential store.")
-            transport = (values["transport ntlm|basic (default ntlm)"].strip().lower() or "ntlm")
-            if transport not in ("ntlm", "basic"):
-                print("transport must be ntlm or basic")
-                return False
-            port = values["port (default 5985)"].strip() or str(PORTS["winrm"])
-            creds = {"username": values["username (DOMAIN\\user, PCNAME\\user or user)"].strip(),
-                     "password": values["password"], "transport": transport, "port": int(port)}
+            data = {"device": dev.id, "mode": "winrm",
+                    "username": values["username (DOMAIN\\user, PCNAME\\user or user)"],
+                    "password": values["password"], "transport": values["transport ntlm|basic (default ntlm)"],
+                    "port": values["port (default 5985)"]}
             print("verifying with WinRM 'whoami' ...")
-            try:
-                code, out, err = asyncio.run(probe._winrm(creds, "whoami"))
-            except Exception as exc:
-                res = cls._winrm_error(exc, dev.id)
-                print(f"failed: {res.message}" + (f"  ({res.hint})" if res.hint else ""))
-                return False
-            if code != 0:
-                print(f"whoami failed with exit code {code}: {err.strip()[:200]}")
-                return False
-        print(f"ok: {out.strip()}")
-        set_secret(probe._login_key(), creds)
-        index = get_secret(cls.login_key) or {}
-        ids = sorted(set(index.get("devices", [])) | {dev.id})
-        set_secret(cls.login_key, {"devices": ids})
-        print(f"stored {mode} credentials for {dev.id} in the OS credential store")
-        return True
+        ok, message = cls.login_with(data)
+        print(message)
+        return bool(ok)
 
     # ---- contract ---------------------------------------------------------------------
     def capabilities(self) -> list[Action]:

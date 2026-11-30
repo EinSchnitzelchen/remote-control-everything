@@ -245,3 +245,26 @@ def test_qr_page_is_served_to_this_computer_only(server, monkeypatch):
     handler._send = lambda status, payload, content_type="application/json": sent.append((status, payload))
     handler.do_GET()
     assert sent[0][0] == 403 and "secret-token" not in str(sent[0][1])
+
+
+def test_device_login_through_server_carries_the_device(server, inventory, make_device, monkeypatch):
+    from rce.adapters import shelly
+    inventory.devices["plug"] = make_device(id="plug", name="Plug", adapters=["shelly"], adapter="shelly")
+    inventory.save()
+    seen = {}
+
+    def fake_login_with(cls, values):
+        seen.update(values)
+        return (None, "one more step") if values["password"] == "again" else (True, "stored the password for Plug")
+    monkeypatch.setattr(shelly.Adapter, "login_with", classmethod(fake_login_with))
+    status, caps = _req(server, "GET", "/api/devices/plug/capabilities")
+    entry = next(a for a in caps["adapters"] if a["adapter"] == "shelly")
+    assert status == 200 and entry.get("login_optional") is True, "a device password only some owners set"
+    status, form = _req(server, "GET", "/api/login/shelly")
+    assert status == 200 and form["per_device"] is True and form["intro"]
+    status, res = _req(server, "POST", "/api/login/shelly", {"values": {"password": "pw", "device": "tv"}, "device": "plug"})
+    assert status == 200 and res["ok"] and seen == {"password": "pw", "device": "plug"}
+    status, res = _req(server, "POST", "/api/login/shelly", {"values": {"password": "again"}, "device": "plug"})
+    assert status == 200 and res["pending"] is True and res["ok"] is False
+    status, res = _req(server, "POST", "/api/login/shelly", {"values": {"password": "pw"}})
+    assert status == 400 and "device's page" in res["message"]

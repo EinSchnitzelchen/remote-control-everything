@@ -244,9 +244,11 @@ def cmd_pair_worker(args) -> int:
 def cmd_login(args) -> int:
     from rce.adapters import AdapterNotFound, load
     if not sys.stdin.isatty():
-        out({"ok": False, "message": "login is interactive and must run in the user's own terminal",
-             "hint": f"ask the user to run: python scripts/rce.py login {args.adapter}"},
-            "Run this command in your own terminal; it needs to ask for a password.")
+        out({"ok": False, "message": "a login is typed by the user, never passed through chat",
+             "hint": (f"the user fills in the login form on the device's page in the phone remote (`rce serve "
+                      f"--url` prints the link), or runs in their own terminal: python scripts/rce.py login {args.adapter}")},
+            "Run this command in your own terminal, or use the login form on the device's page in the phone "
+            "remote; it needs to ask for a password.")
         return 5
     try:
         cls = load(args.adapter)
@@ -328,7 +330,8 @@ def cmd_cloud(args) -> int:
             if cls.dependency_missing():
                 steps.append(f"rce setup {cls.extra or args.adapter}")
             if cls.needs_login:
-                steps.append(f"rce login {args.adapter}   (the user runs this in their own terminal)")
+                steps.append(f"rce login {args.adapter}   (the user: login form on the device's page in the phone "
+                             f"remote, or this command in their own terminal)")
             res["next_steps"] = steps
         human = res["message"] + "".join(f"\nnext: {s}" for s in res.get("next_steps", []))
         out(res, human)

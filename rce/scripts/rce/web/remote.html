@@ -207,7 +207,8 @@ const I18N = {
     stepWait: 'Wait {s} s', stepsTitle: 'Steps', sceneResults: 'Results',
     setupTitle: 'One-time setup', needsPairing: '{adapter} needs pairing with the device.', startPairing: 'Start pairing',
     pinPlaceholder: 'code shown on the device', sendCode: 'Send code', paired: 'Paired',
-    needsLogin: '{adapter} needs a one-time login. Only keys and tokens are stored on the PC.',
+    needsLogin: '{adapter} needs a one-time login.', optional: 'optional', optionalLogin: 'This device asks for a password?',
+    fields: {},
     runOnPc: '{adapter}: run on the PC in a terminal:', logIn: 'Log in', loggingIn: 'Logging in…',
     loginPlain: 'What you type goes straight to your PC inside your home network, without encryption on the way. Use it on your own Wi-Fi only.',
     tagCloud: 'your OK needed', cloudTitle: 'Only through {provider}',
@@ -246,7 +247,49 @@ const I18N = {
     stepWait: '{s} s warten', stepsTitle: 'Schritte', sceneResults: 'Ergebnis',
     setupTitle: 'Einmalige Einrichtung', needsPairing: '{adapter} muss mit dem Gerät gekoppelt werden.', startPairing: 'Kopplung starten',
     pinPlaceholder: 'Code vom Gerät', sendCode: 'Code senden', paired: 'Gekoppelt',
-    needsLogin: '{adapter} braucht einmalig eine Anmeldung. Auf dem PC werden nur Schlüssel und Tokens gespeichert.',
+    needsLogin: '{adapter} braucht einmalig eine Anmeldung.', optional: 'optional', optionalLogin: 'Das Gerät verlangt ein Passwort?',
+    fields: {
+      'Amazon e-mail': 'Amazon-E-Mail',
+      'Amazon password (not stored)': 'Amazon-Passwort (wird nicht gespeichert)',
+      '6-digit code from your authenticator app': '6-stelliger Code aus deiner Authenticator-App',
+      'eWeLink e-mail or phone (+49...)': 'eWeLink-E-Mail oder Telefonnummer (+49...)',
+      'eWeLink password (not stored)': 'eWeLink-Passwort (wird nicht gespeichert)',
+      'country code': 'Ländervorwahl',
+      'FRITZ!Box address (empty = your router)': 'FRITZ!Box-Adresse (leer = dein Router)',
+      'FRITZ!Box user': 'FRITZ!Box-Benutzer',
+      'FRITZ!Box password': 'FRITZ!Box-Kennwort',
+      'Pre-Shared Key of the TV': 'Pre-Shared Key des Fernsehers',
+      'Shelly device password': 'Gerätepasswort des Shelly',
+      'Tasmota web password': 'Web-Passwort von Tasmota',
+      'ESPHome encryption key': 'ESPHome-Verschlüsselungsschlüssel',
+      'miIO device token': 'miIO-Geräte-Token',
+      'TP-Link account e-mail': 'E-Mail des TP-Link-Kontos',
+      'TP-Link password': 'TP-Link-Passwort',
+      'console Live ID': 'Live-ID der Konsole',
+      'ssh user': 'SSH-Benutzer',
+      'ssh port': 'SSH-Port',
+      'Windows user (DOMAIN\\user, PCNAME\\user or user)': 'Windows-Benutzer (DOMÄNE\\name, PCNAME\\name oder name)',
+      'Windows password (empty = SSH with keys)': 'Windows-Passwort (leer = SSH mit Schlüsseln)',
+      'WinRM transport ntlm|basic': 'WinRM-Transport ntlm|basic',
+      'port (empty = 5985 for WinRM, 22 for SSH)': 'Port (leer = 5985 für WinRM, 22 für SSH)',
+      'PSN credential (64 hex characters)': 'PSN-Credential (64 Hex-Zeichen)',
+      'model ps4|ps5 (empty = detect)': 'Modell ps4|ps5 (leer = erkennen)',
+      'Roborock account e-mail': 'E-Mail des Roborock-Kontos',
+      'code from the e-mail': 'Code aus der E-Mail',
+      'or your Roborock password instead of a code': 'oder dein Roborock-Passwort statt eines Codes',
+      'TR-064 needs the router user and password on every call; both are stored in the OS credential store. Create a dedicated user under System > FRITZ!Box Users if you prefer.': 'Die FRITZ!Box verlangt Benutzer und Kennwort bei jedem Zugriff; beides liegt im Anmeldespeicher des PCs. Unter System > FRITZ!Box-Benutzer kannst du dafür einen eigenen Benutzer anlegen.',
+      'The key you set on the TV: Settings > Network > Home Network > IP Control > Pre-Shared Key (authentication \'Normal and Pre-Shared Key\').': 'Der Schlüssel, den du am Fernseher festlegst: Einstellungen > Netzwerk > Heimnetzwerk > IP-Steuerung > Pre-Shared Key (Authentifizierung „Normal und Pre-Shared Key“).',
+      'Only for a Shelly that has a password set (the user is \'admin\' on Gen2).': 'Nur für einen Shelly, bei dem ein Passwort gesetzt ist (Benutzer ist bei Gen2 „admin“).',
+      'Only for a Tasmota device with a web password (the user is always \'admin\').': 'Nur für ein Tasmota-Gerät mit Web-Passwort (Benutzer ist immer „admin“).',
+      'The device\'s native API key: `api: encryption: key:` in its ESPHome YAML.': 'Der API-Schlüssel des Geräts: `api: encryption: key:` in seiner ESPHome-YAML.',
+      'The device token: 32 hex characters, from \'miiocli cloud\' (Xiaomi account) or an app backup.': 'Das Geräte-Token: 32 Hex-Zeichen, aus „miiocli cloud“ (Xiaomi-Konto) oder einem App-Backup.',
+      'TP-Link / Tapo account. Newer Kasa and all Tapo devices ask for it on every connection, so e-mail and password are stored in the OS credential store.': 'TP-Link-/Tapo-Konto. Neuere Kasa- und alle Tapo-Geräte verlangen es bei jeder Verbindung, deshalb liegen E-Mail und Passwort im Anmeldespeicher des PCs.',
+      'The console\'s Live ID: Settings > System > Console info, 16 characters starting with F.': 'Die Live-ID der Konsole: Einstellungen > System > Konsoleninfo, 16 Zeichen, beginnt mit F.',
+      'SSH uses the keys / agent of the PC rce runs on; no password is stored.': 'SSH nutzt die Schlüssel des PCs, auf dem rce läuft; es wird kein Passwort gespeichert.',
+      'Windows account for remote commands over WinRM. Windows asks for the password on every call, so it is stored in the OS credential store. Leave the password empty to use SSH with keys instead.': 'Windows-Konto für Fernbefehle über WinRM. Windows verlangt das Passwort bei jedem Aufruf, deshalb liegt es im Anmeldespeicher des PCs. Passwort leer lassen, um stattdessen SSH mit Schlüsseln zu nutzen.',
+      'The 64-character PSN credential from the PS4 Second Screen app (or from Home Assistant). Capturing it from the app needs `rce login playstation` on the PC.': 'Das 64-stellige PSN-Credential aus der App „PS4 Second Screen“ (oder aus Home Assistant). Es aus der App mitzuschneiden geht nur mit `rce login playstation` am PC.',
+      'Roborock account, used once to fetch the robots\' local keys. Leave code and password empty to get a login code by e-mail, then enter the code.': 'Roborock-Konto, einmalig, um die lokalen Schlüssel der Roboter zu holen. Code und Passwort leer lassen, um einen Anmeldecode per E-Mail zu bekommen, dann den Code eintragen.'
+    },
     runOnPc: '{adapter}: auf dem PC im Terminal ausführen:', logIn: 'Anmelden', loggingIn: 'Anmeldung läuft …',
     loginPlain: 'Deine Eingabe geht direkt an deinen PC, innerhalb deines Heimnetzes und auf dem Weg unverschlüsselt. Nur im eigenen WLAN verwenden.',
     tagCloud: 'dein OK nötig', cloudTitle: 'Nur über {provider}',
@@ -275,6 +318,8 @@ function t(key, vars) {
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const h = (key, vars) => esc(t(key, vars));      // translated and escaped, for innerHTML
+// login labels and intros come from the adapters in English; known ones are shown in the page's language
+const fl = s => esc((((I18N[lang] || {}).fields || {})[s]) || s || '');
 
 const ICONS = {
   tv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
@@ -481,6 +526,9 @@ function renderRemote() {
     }
     html += `</div></details>`;
   }
+  for (const a of (state.caps?.adapters || []).filter(a => a.login_optional)) {
+    html += `<details><summary>${h('optionalLogin')}</summary><div class="setup-block" data-login="${esc(a.adapter)}" style="margin-top:8px"><div class="login-form"></div></div></details>`;
+  }
   const has = n => acts.has(n);
   if (d.kind === 'tv' || d.kind === 'audio') {
     // row 1: power / input / mute
@@ -542,14 +590,18 @@ async function mountLogin(block) {
   const adapter = block.dataset.login, box = block.querySelector('.login-form');
   const {status, data} = await api(`/api/login/${encodeURIComponent(adapter)}`);
   if (status !== 200) { box.innerHTML = `<code>${esc(data.hint || data.message)}</code>`; return; }
-  box.innerHTML = data.fields.map(f => `<label class="field"><span>${esc(f.label)}</span><input name="${esc(f.name)}" type="${f.secret?'password':'text'}" value="${esc(f.default||'')}" autocomplete="${f.secret?'current-password':f.numeric?'one-time-code':'off'}"${f.numeric?' inputmode="numeric"':''} autocapitalize="off"></label>`).join('') +
+  box.innerHTML = (data.intro ? `<p class="hint">${fl(data.intro)}</p>` : '') +
+    data.fields.map(f => `<label class="field"><span>${fl(f.label)}</span><input name="${esc(f.name)}" type="${f.secret?'password':'text'}" value="${esc(f.default||'')}" placeholder="${f.optional?h('optional'):''}" autocomplete="${f.secret?'current-password':f.numeric?'one-time-code':'off'}"${f.numeric?' inputmode="numeric"':''} autocapitalize="off"></label>`).join('') +
     (location.protocol === 'http:' && data.fields.some(f => f.secret) ? `<p class="hint">${h('loginPlain')}</p>` : '') +
-    `<button class="key login-send" style="width:100%">${h('logIn')}</button>`;
+    `<p class="hint login-note"></p><button class="key login-send" style="width:100%">${h('logIn')}</button>`;
   box.querySelector('.login-send').onclick = async (ev) => {
     const values = {}; box.querySelectorAll('input').forEach(i => values[i.name] = i.value);
     ev.target.disabled = true; led.className = 'led busy'; showToast(t('loggingIn'));
-    const {data: res} = await api(`/api/login/${encodeURIComponent(adapter)}`, {method:'POST', body: JSON.stringify({values})});
+    const {data: res} = await api(`/api/login/${encodeURIComponent(adapter)}`, {method:'POST', body: JSON.stringify({values, device: state.device ? state.device.id : null})});
     ev.target.disabled = false; led.className = 'led';
+    // a refusal or a next step stays readable under the fields; a toast alone is gone too quickly
+    box.querySelector('.login-note').textContent = res.ok ? '' : (res.message || '');
+    if (res.pending) { showToast(res.message || ''); return; }
     showToast(res.message || (res.ok ? t('done') : t('failed')), res.ok ? 'ok' : 'err');
     if (res.ok) { box.querySelectorAll('input[type=password]').forEach(i => i.value = ''); setTimeout(() => state.device && openDevice(state.device.id), 800); }
   };

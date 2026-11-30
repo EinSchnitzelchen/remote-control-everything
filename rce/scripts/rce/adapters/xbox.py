@@ -91,7 +91,7 @@ class Adapter(BaseAdapter):
 
     def _not_logged_in(self) -> Result:
         return Result(False, "no Live ID stored for this console",
-                      hint=f"ask the user to run in their own terminal: rce login xbox   (device {self.device.id}; "
+                      hint=f"ask the user to log in: the form on this device's page in the phone remote, or in their own terminal: rce login xbox   (device {self.device.id}; "
                            "the Live ID is under Settings > System > Console info)")
 
     @staticmethod
@@ -115,47 +115,42 @@ class Adapter(BaseAdapter):
             await _close_global_protocol(console_cls)
 
     # ---- interactive login (user terminal only) ----------------------------------------
+    login_per_device = True
+    login_intro = "The console's Live ID: Settings > System > Console info, 16 characters starting with F."
+    login_fields = [{"name": "liveid", "label": "console Live ID", "secret": False}]
+
     @classmethod
-    def login(cls) -> bool:
-        from ..inventory import Inventory
+    def login_with(cls, values: dict[str, str]) -> tuple[bool, str]:
         from ..secrets import get_secret, set_secret
-        inv = Inventory()
-        consoles = [d for d in inv.devices.values() if "xbox" in d.adapters] or list(inv.devices.values())
-        if not consoles:
-            print("no devices in the inventory yet; run 'rce discover' first")
-            return False
-        print("Consoles:")
-        for d in consoles:
-            print(f"  {d.id:28} {d.ip:16} {d.name}")
-        dev = inv.resolve(input("device id: ").strip())
-        if dev is None:
-            print("unknown device id")
-            return False
-        liveid = input("console Live ID (Settings > System > Console info, 16 characters starting with F): ").strip().upper()
+        found = cls.login_device(values)
+        if found is None:
+            return False, "unknown device id"
+        inv, dev = found
+        liveid = values.get("liveid", "").strip().upper()
         if not _LIVEID.match(liveid):
-            print("that does not look like a Live ID (e.g. FD00112233445566)")
-            return False
+            return False, "that does not look like a Live ID (e.g. FD00112233445566)"
         creds = {"liveid": liveid}
         console_cls, err = _load_console()
         if console_cls is None:
-            print(f"xbox-smartglass-core does not import ({err}); storing the Live ID anyway")
+            note = f"xbox-smartglass-core does not import ({err}); stored the Live ID anyway"
         else:
             try:
-                found = asyncio.run(cls(dev, inv)._discover(console_cls, dev.ip))
+                answered = asyncio.run(cls(dev, inv)._discover(console_cls, dev.ip))
             except Exception as exc:
-                found, err = [], f"{type(exc).__name__}: {exc}"
-            match = [c for c in found if getattr(c, "liveid", "").upper() == liveid]
+                answered, err = [], f"{type(exc).__name__}: {exc}"
+            match = [c for c in answered if getattr(c, "liveid", "").upper() == liveid]
             if match:
-                print(f"ok: console '{match[0].name}' answered with this Live ID")
-            elif found:
-                print(f"warning: a console answered at {dev.ip} but with Live ID {found[0].liveid}; storing what you typed")
+                note = f"ok: console '{match[0].name}' answered with this Live ID"
+            elif answered:
+                note = (f"warning: a console answered at {dev.ip} but with Live ID {answered[0].liveid}; "
+                        f"stored what you typed")
             else:
-                print("the console did not answer discovery (off, or not in Instant-on mode); storing the Live ID anyway")
+                note = ("the console did not answer discovery (off, or not in Instant-on mode); "
+                        "stored the Live ID anyway")
         set_secret(f"device:{dev.id}:xbox", creds)
         index = get_secret(cls.login_key) or {}
         set_secret(cls.login_key, {"devices": sorted(set(index.get("devices", [])) | {dev.id})})
-        print(f"stored the Live ID for {dev.id}")
-        return True
+        return True, f"{note}. Live ID stored for {dev.id}"
 
     # ---- contract ---------------------------------------------------------------------
     def capabilities(self) -> list[Action]:

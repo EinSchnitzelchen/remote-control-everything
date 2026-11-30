@@ -135,8 +135,9 @@ def test_login_verifies_and_stores_user_and_port(make_device, inventory, secrets
     dev = make_device(adapters=["ssh_host", "wol"])
     inventory.devices[dev.id] = dev
     inventory.save()                       # Inventory() inside login() reads the isolated RCE_HOME
+    monkeypatch.setattr("builtins.input", lambda prompt="": "dev")
     monkeypatch.setattr(Adapter, "prompt_credentials", classmethod(
-        lambda cls, fields, intro="": {"device id": "dev", "ssh user": "pi", "port (default 22)": ""}))
+        lambda cls, fields, intro="": {"ssh user": "pi", "port (default 22)": ""}))
     assert Adapter.login() is True
     assert calls[0][-1] == "true" and "pi@192.168.1.50" in calls[0]
     assert secrets["device:dev:ssh"] == {"user": "pi", "port": 22}
