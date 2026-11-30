@@ -42,6 +42,22 @@ plain language. Run every command from the skill directory as
 
 ## Workflow
 
+### 0. First time, or "set everything up": one command
+
+```
+python scripts/rce.py onboard
+```
+
+Scans, installs only the packages the found devices need (one run; `--no-install` just lists
+them), and returns one JSON document: `summary`, `devices` grouped into `ready`,
+`needs_pairing`, `needs_login`, `unavailable`, `unsupported`, any `warnings` about the network
+(VPN, public network profile, blocked multicast), whether the phone remote runs, and
+`next_steps` in the order to do them. Tell the user the summary in one or two sentences, then
+walk through `next_steps` one at a time: network fixes first, then pairings (codes may come
+through chat), then logins (the user types those themselves), `optional` steps only if they
+want the fuller control, the phone remote last. Use this whenever the inventory is empty or the
+user asks for setup; for a quick look at an already set-up home, `list` or `discover` is enough.
+
 ### 1. Scan
 
 ```
@@ -105,6 +121,20 @@ remote + cast), `do` picks the first adapter that offers the action; force one w
 Power-on is special: devices in deep standby cannot be reached over the network. `on` on TVs
 falls back to Wake-on-LAN; if nothing happens, tell the user which setting to enable (the
 `hint` says so). Casting to a Chromecast-TV also wakes most TVs via HDMI-CEC.
+
+## Scenes
+
+A scene is a named sequence of actions across devices ("Filmabend": TV on, wait, Netflix, light
+off). Build one when the user describes a routine or asks for a shortcut:
+
+```
+python scripts/rce.py scene save filmabend "telefunken-tv on" "wait 20" "telefunken-tv launch netflix" "lichtschalter off"
+python scripts/rce.py scene run filmabend      # also: list, show <name>, delete <name>
+```
+
+Each step is `"<device> <action> [args]"` or `"wait <seconds>"`. Confirm-first actions cannot be
+part of a scene. Try each step with `do` first so the scene is built from things that work; put a
+`wait` after powering a TV on. Saved scenes appear as buttons at the top of the phone remote.
 
 ## Phone remote (`rce serve`)
 

@@ -168,7 +168,15 @@ async def scan_async(cidr: str | None = None, budget: float = 6.0, use_fritz: bo
         "network": str(ctx.network), "local_ip": ctx.local_ip, "gateway": ctx.gateway,
         "interface": ctx.interface, "duration_s": round(time.perf_counter() - t0, 1),
         "sources": status, "fritz": status.get("fritz"), "hosts_seen": len(hosts),
+        "found_ping": sum(1 for h in hosts.values() if any(e.source == "ping" for e in h.evidence)),
+        "found_mdns": sum(1 for h in hosts.values() if any(e.source == "mdns" for e in h.evidence)),
+        "found_ssdp": sum(1 for h in hosts.values() if any(e.source == "ssdp" for e in h.evidence)),
     }
+    try:                                    # things that explain a thin scan: VPN, public profile, blocked multicast
+        from . import preflight
+        meta["warnings"] = preflight.check(scan_meta=meta, devices=devices)
+    except Exception:
+        meta["warnings"] = []
     return devices, meta
 
 

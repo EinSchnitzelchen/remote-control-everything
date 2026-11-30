@@ -19,7 +19,7 @@ AUDIO_CLASSES = {"sonos", "denon", "dlna_renderer", "cast"}
 
 def device_summary(dev: Device) -> dict[str, Any]:
     kind = "tv" if dev.device_class in TV_CLASSES else "audio" if dev.device_class in AUDIO_CLASSES else \
-        "light" if dev.device_class in ("hue_bridge", "shelly", "tasmota", "esphome", "kasa", "wled") else \
+        "light" if dev.device_class in ("hue_bridge", "shelly", "tasmota", "esphome", "kasa", "wled", "ewelink") else \
         "vacuum" if dev.device_class in ("roborock", "roomba", "miio") else \
         "computer" if dev.device_class in ("windows_pc", "linux_host", "mac", "gamestream_pc") else \
         "console" if dev.device_class in ("playstation", "xbox") else \
@@ -29,6 +29,8 @@ def device_summary(dev: Device) -> dict[str, Any]:
         "kind": kind, "controllable": dev.controllable, "paired": dev.paired, "alive": dev.alive,
         "adapters": dev.adapters, "model": dev.model, "manufacturer": dev.manufacturer or dev.vendor,
         "note": dev.note, "last_seen": dev.last_seen,
+        "favorite": bool(dev.extra.get("favorite")), "room": dev.extra.get("room") or None,
+        "hidden": bool(dev.extra.get("hidden")),
     }
 
 
@@ -54,8 +56,24 @@ def list_devices(inv: Inventory, live: bool = False) -> list[dict[str, Any]]:
     if live and devices:
         refresh_alive(inv, devices)
     rank = {"yes": 0, "pairing": 1, "login": 2, "no": 3}
-    devices.sort(key=lambda d: (rank.get(d.controllable, 9), not d.alive, d.name.lower()))
-    return [device_summary(d) for d in devices]
+    devices.sort(key=lambda d: (not d.extra.get("favorite"), rank.get(d.controllable, 9), not d.alive,
+                                d.name.lower()))
+    out = []
+    from . import onboard
+    for d in devices:
+        summary = device_summary(d)
+        # `controllable` is the scan's forecast ("will need a login"); `state` is where the device stands
+        # NOW: after the user logged in or paired, or when a second adapter already works without it.
+        try:
+            st = onboard.device_state(d, inv)
+            summary["state"] = st["state"]
+            summary["via"] = st.get("adapter")
+            summary["more_with"] = (st.get("more_with") or {}).get("adapter")
+        except Exception:
+            summary["state"] = {"yes": "ready", "pairing": "needs_pairing", "login": "needs_login"}.get(
+                d.controllable, "unsupported")
+        out.append(summary)
+    return out
 
 
 def capabilities(dev: Device, inv: Inventory) -> dict[str, Any]:
@@ -121,7 +139,7 @@ def choose_adapter(dev: Device, inv: Inventory, action: str, wanted: str | None 
 
 
 def run_action(dev: Device, inv: Inventory, action: str, args: list[str], adapter: str | None = None,
-               confirmed: bool = False) -> tuple[dict[str, Any], int]:
+               confirmed: bool = False, runtime=None) -> tuple[dict[str, Any], int]:
     """Execute one action. Returns (payload, exit_code) where exit_code follows the CLI convention:
     0 ok, 1 failed, 3 no adapter, 4 missing dependency, 6 needs confirmation."""
     chosen, problems = choose_adapter(dev, inv, action, adapter)
@@ -134,7 +152,10 @@ def run_action(dev: Device, inv: Inventory, action: str, args: list[str], adapte
                  "needs_confirmation": True, "device": dev.id, "action": action,
                  "hint": "ask the user, then rerun with --yes"}, 6)
     try:
-        res = asyncio.run(chosen.do(action, list(args)))
+        if runtime is not None:
+            res = runtime.do(type(chosen), dev, inv, action, list(args))
+        else:
+            res = asyncio.run(chosen.do(action, list(args)))
     except MissingDependency as exc:
         return ({"ok": False, "message": str(exc), "hint": f"rce setup {exc.extra}", "device": dev.id,
                  "action": action, "adapter": chosen.name}, 4)
@@ -201,12 +222,12 @@ def pair_start(dev: Device, inv: Inventory, adapter: str | None = None, force: b
     return {"ok": True, **pairing.spawn_worker(dev.id, chosen_name)}
 
 
-def status(dev: Device, inv: Inventory, adapter: str | None = None) -> dict[str, Any]:
+def status(dev: Device, inv: Inventory, adapter: str | None = None, runtime=None) -> dict[str, Any]:
     chosen, problems = choose_adapter(dev, inv, "status", adapter)
     if chosen is None:
         return {"ok": False, "message": "no adapter offers status", "problems": problems, "device": dev.id}
     try:
-        res = asyncio.run(chosen.status())
+        res = runtime.status(type(chosen), dev, inv) if runtime is not None else asyncio.run(chosen.status())
     except Exception as exc:
         return {"ok": False, "message": f"{type(exc).__name__}: {exc}", "adapter": chosen.name, "device": dev.id}
     return {**res.to_dict(), "adapter": chosen.name, "device": dev.id}

@@ -96,6 +96,15 @@ class BaseAdapter:
         self.device = device
         self.inventory = inventory
 
+    # Set by rce.runtime for adapters that live in the phone-remote server: the instance is reused
+    # for many calls, may keep its connection open between them, and must release it in close().
+    persistent: bool = False
+    # True when the adapter talks over ONE connection that status and actions must share.
+    session_bound: bool = False
+
+    async def close(self) -> None:
+        """Release whatever a persistent instance kept open. Called when the device has been idle."""
+
     def device_ports(self) -> list[int]:
         """TCP ports to expect open on THIS device. Defaults to the protocol's ports; adapters whose
         port is announced per device (mDNS) override it."""

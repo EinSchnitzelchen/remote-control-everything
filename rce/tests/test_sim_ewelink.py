@@ -35,7 +35,7 @@ def mk(make_device, inventory, monkeypatch):
         def __init__(self, *a, **kw):
             self.properties = {}
 
-        async def async_request(self, zeroconf, timeout):
+        async def async_request(self, zeroconf, timeout, question_type=None):
             self.properties = state["sim"].properties()
             return True
 

@@ -282,9 +282,23 @@ Detected as `router` by default-gateway position and SSDP `InternetGatewayDevice
 ## Phone remote and remote access
 
 `rce serve` (scripts/rce/serve.py, UI in scripts/rce/web/remote.html) is a standard-library HTTP
-server on port 8765 with a token in the URL. It calls the same `rce.api` layer as the CLI, so
-one adapter instance runs at a time (a lock serialises device calls). Autostart is user-level:
-a `.vbs` in the Windows Startup folder, a launchd agent on macOS, a systemd user unit on Linux.
+server on port 8765 with a token in the URL. It calls the same `rce.api` layer as the CLI.
+Autostart is user-level: a `.vbs` in the Windows Startup folder, a launchd agent on macOS, a
+systemd user unit on Linux.
+
+How it stays fast (scripts/rce/runtime.py, measured on the reference machine):
+
+- Every device gets its own worker (thread + event loop) for as long as it is in use; calls for one
+  device run in order, devices never wait for each other, idle workers close after 60 s.
+- Adapter instances are reused with `persistent = True`. Adapters that are `session_bound`
+  (Android TV remote: one TLS session) keep their connection between key presses.
+- Status queries of all other adapters run on a second lane per device, so a slow status never
+  sits in front of a key; results are cached for 2.5 s and dropped when an action runs. The page
+  itself asks for status once, 1.5 s after the last key press.
+- HTTP clients share their TLS context (scripts/rce/http.py): building one per request cost
+  ~220 ms, the request itself ~5 ms. A key press through the server now takes about 10 ms.
+- Sonoff/eWeLink state is read with a direct mDNS question to the device (40 ms) instead of a
+  multicast lookup (1-2 s); the device answers about once per second, so one retry is built in.
 
 Why the phone cannot talk to devices directly: a page served over HTTPS (any Claude artifact)
 may not fetch `http://192.168.x.x` (mixed content), a browser cannot send Wake-on-LAN (UDP), and

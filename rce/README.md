@@ -40,9 +40,16 @@ Requirements: Python 3.11+, Windows / macOS / Linux, same network as the devices
 git clone https://github.com/<you>/rce "$env:USERPROFILE\.claude\skills\rce"
 ```
 
-That is all. The first `python scripts/rce.py discover` creates a private virtualenv in
-`scripts/.venv` and installs the core packages; adapter packages are installed on demand with
-`rce setup <adapter>`. In Claude Code type `/rce` or just ask about your devices.
+Then one command, or just ask Claude to "set up my devices":
+
+```
+python scripts/rce.py onboard
+```
+
+It creates a private virtualenv in `scripts/.venv`, scans the network, installs only the
+packages your devices need (with `uv` when it is installed, otherwise pip) and prints a
+checklist: which devices work right away, which need a code from their screen, which need a
+login, and what is in the way (VPN, guest Wi-Fi, firewall) if the scan found little.
 
 ## Phone remote
 
@@ -55,6 +62,11 @@ starts a small web server on the PC (and at every logon) and prints a link like
 the home screen: every controllable device gets a remote built from its capabilities, TVs with a
 classic layout. Same adapters, same pairing state as Claude and the CLI; nothing leaves your
 network. `rce serve --url` prints the link again, `--stop` and `--uninstall` undo it.
+
+On the phone you can rename devices, sort them into rooms, mark favourites, hide what you never
+use, log in to vendor accounts, enter pairing codes, run a connection check, and start scenes
+(`python scripts/rce.py scene save filmabend "tv on" "wait 20" "tv launch netflix" "lamp off"`).
+The page speaks German and English. A key press reaches the device in about 10 ms.
 
 The PC has to be awake. Waking it from the phone and reaching the remote from outside the home
 network are planned as a second stage on top of a FRITZ!Box (port share with auto wake, set up

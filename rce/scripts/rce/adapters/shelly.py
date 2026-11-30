@@ -11,6 +11,7 @@ import asyncio
 from typing import Any
 
 from .base import Action, Arg, BaseAdapter, Result
+from ..http import client as http_client
 
 TIMEOUT = 8
 
@@ -107,7 +108,7 @@ class Adapter(BaseAdapter):
 
     async def _get_json(self, path: str, params: dict | None = None, auth=None) -> Any:
         import httpx
-        async with httpx.AsyncClient(timeout=TIMEOUT, auth=auth) as client:
+        async with http_client(plain=True, timeout=TIMEOUT, auth=auth) as client:
             r = await client.get(f"http://{self.device.ip}{path}", params=params)
         if r.status_code == 401:
             raise PermissionError("password required")
@@ -116,7 +117,7 @@ class Adapter(BaseAdapter):
 
     async def _rpc(self, method: str, params: dict | None = None, auth=None) -> Any:
         import httpx
-        async with httpx.AsyncClient(timeout=TIMEOUT, auth=auth) as client:
+        async with http_client(plain=True, timeout=TIMEOUT, auth=auth) as client:
             r = await client.post(f"http://{self.device.ip}/rpc", json={"id": 1, "method": method, "params": params or {}})
         if r.status_code == 401:
             raise PermissionError("password required")

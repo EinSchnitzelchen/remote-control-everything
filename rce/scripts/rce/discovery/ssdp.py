@@ -7,6 +7,7 @@ import socket
 import xml.etree.ElementTree as ET
 
 from ..models import Host
+from ..http import client as http_client
 
 MCAST = ("239.255.255.250", 1900)
 _MSEARCH = (
@@ -56,7 +57,7 @@ def parse_description(xml_text: str) -> dict[str, str]:
 async def _fetch(url: str, timeout: float = 3.0) -> str | None:
     try:
         import httpx
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+        async with http_client(plain=True, timeout=timeout, follow_redirects=True) as client:
             r = await client.get(url, headers={"User-Agent": "rce/0.1"})
             if r.status_code == 200 and len(r.content) < 512_000:
                 return r.text

@@ -47,6 +47,8 @@ def device_table(devices: list[Device], meta: dict[str, Any] | None = None, titl
         if meta.get("fritz"):
             bits.append(f"FRITZ!Box: {meta['fritz']}")
         console.print("[dim]" + " · ".join(bits) + "[/]")
+    for w in (meta or {}).get("warnings") or []:
+        console.print(f"[yellow]! {w.get('message')}[/]" + (f"\n  [dim]{w.get('hint')}[/]" if w.get("hint") else ""))
     notes = [(d.id, d.note) for d in devices if d.note and d.controllable == "no"]
     if notes:
         console.print()

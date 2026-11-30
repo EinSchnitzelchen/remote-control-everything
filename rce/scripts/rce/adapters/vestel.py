@@ -18,6 +18,7 @@ import os
 import re
 
 from .base import Action, Arg, BaseAdapter, Result
+from ..http import client as http_client
 
 KEYS: dict[str, int] = {
     "power": 1012, "mute": 1013, "volume_up": 1016, "volume_down": 1017, "channel_up": 1032, "channel_down": 1033,
@@ -80,7 +81,7 @@ class Adapter(BaseAdapter):
         if remembered:
             attempts.sort(key=lambda a: [a[0], a[2]] != list(remembered))
         last = None
-        async with httpx.AsyncClient(timeout=5) as client:
+        async with http_client(plain=True, timeout=5) as client:
             for path, payload, ctype in attempts:
                 try:
                     r = await client.post(f"http://{self.device.ip}:{PORT_REMOTE}{path}", content=payload,
@@ -99,7 +100,7 @@ class Adapter(BaseAdapter):
 
     async def _dial(self, method: str, app: str, headers: dict | None = None):
         import httpx
-        async with httpx.AsyncClient(timeout=6) as client:
+        async with http_client(plain=True, timeout=6) as client:
             return await client.request(method, f"http://{self.device.ip}:{PORT_REMOTE}/apps/{app}",
                                         headers={"Content-Type": "text/plain", **(headers or {})}, content="")
 
@@ -108,7 +109,7 @@ class Adapter(BaseAdapter):
             return self.creds["dd"]
         import httpx
         try:
-            async with httpx.AsyncClient(timeout=4) as client:
+            async with http_client(plain=True, timeout=4) as client:
                 r = await client.get(f"http://{self.device.ip}:{PORT_DD}/dd.xml")
         except httpx.HTTPError:
             return {}
@@ -126,7 +127,7 @@ class Adapter(BaseAdapter):
         """SmartCenter query (`tvstate`, `volume`, `program`); the answer arrives on the event socket."""
         import httpx
         try:
-            async with httpx.AsyncClient(timeout=4) as client:
+            async with http_client(plain=True, timeout=4) as client:
                 await client.post(f"http://{self.device.ip}:{PORT_REMOTE}/apps/SmartCenter",
                                   content=f"<command>{command}</command>",
                                   headers={"Content-Type": "text/plain; charset=ISO-8859-1"})
@@ -184,7 +185,7 @@ class Adapter(BaseAdapter):
     async def _reachable(self) -> bool:
         import httpx
         try:
-            async with httpx.AsyncClient(timeout=3) as client:
+            async with http_client(plain=True, timeout=3) as client:
                 r = await client.get(f"http://{self.device.ip}:{PORT_REMOTE}/apps/SmartCenter")
             return r.status_code < 500
         except httpx.HTTPError:
@@ -201,18 +202,26 @@ class Adapter(BaseAdapter):
         if not reachable:
             data["power"] = "off (deep standby or unplugged)"
             return Result(True, "TV is not reachable", data, hint="use 'on' to send Wake-on-LAN")
-        data["power"] = await self._power_state() or "unknown (event socket silent)"
+        async def volume() -> dict:
+            # Volume lives in the TV's DLNA renderer. Only ask when the scan recorded where it is:
+            # searching for it costs seconds and belongs to discovery, not to a status request.
+            if not (self.device.extra.get("ssdp_location") or (self.device.extra.get("creds") or {}).get("dlna")):
+                return {}
+            try:
+                dlna = await asyncio.wait_for((await self._dlna()).status(), 4)
+            except Exception:
+                return {}
+            if not dlna.ok:
+                return {}
+            return {"volume": dlna.data.get("volume"), "muted": dlna.data.get("muted"),
+                    "media_state": dlna.data.get("state")}
+
+        power, description, vol = await asyncio.gather(self._power_state(), self._device_description(), volume())
+        data["power"] = power or "unknown (event socket silent)"
         if getattr(self, "last_tv_state", None):
             data["tv_state"] = self.last_tv_state      # e.g. PLAYER_PORTAL, NETFLIX, STANDBY, NOSIGNAL
-        data.update({k: v for k, v in (await self._device_description()).items() if k in ("modelName", "software_version")})
-        try:
-            dlna = await (await self._dlna()).status()
-            if dlna.ok:
-                data["volume"] = dlna.data.get("volume")
-                data["muted"] = dlna.data.get("muted")
-                data["media_state"] = dlna.data.get("state")
-        except Exception:
-            pass
+        data.update({k: v for k, v in description.items() if k in ("modelName", "software_version")})
+        data.update(vol)
         return Result(True, "ok", data)
 
     async def do(self, action: str, args: list[str]) -> Result:

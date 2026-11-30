@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """rce - Remote Control Everything. Discover devices on your own LAN and control them.
 
+    rce onboard [--no-install]              # first-time setup in one go: scan, install, checklist
     rce discover [--json] [--cidr 10.0.0.0/24] [--no-fritz] [--no-ports] [--all]
     rce list                                # inventory from the last scan
     rce show <device>                       # device = id, number from the list, ip or mac
@@ -10,10 +11,11 @@
     rce login <adapter>                     # interactive; run it in YOUR terminal, never via Claude
     rce do <device> <action> [args ...] [--adapter X] [--yes]
     rce rename <device> <name> | rce forget <device> | rce doctor [--deep]
-    rce serve [--background] [--install|--uninstall|--url|--stop]   # phone web remote
+    rce serve [--background] [--install|--uninstall|--url|--qr|--stop]   # phone web remote
     rce diagnose <device>                   # at which layer does it fail, and what to do
     rce report <device> [--note "..."]      # anonymised report for an issue
     rce probe <device> ports|mdns|upnp|dial|http <port> [path]|upnp-call <svc> <Action> [k=v]
+    rce scene list | save <name> "<device> <action> [args]" ... | run <name> | show <name> | delete <name>
     rce adapter scaffold <name> [--library pkg] [--port N] [--pairing] [--login]   # development
 
 Output is JSON whenever stdout is not a terminal (that is what Claude reads); add --json to force it.
@@ -143,13 +145,9 @@ def cmd_capabilities(args) -> int:
 
 def cmd_setup(args) -> int:
     import bootstrap
-    done, missing, failed = [], [], []
-    for extra in args.extras:
-        try:
-            (done if bootstrap.install_extra(extra) else missing).append(extra)
-        except bootstrap.InstallError as exc:
-            failed.append({"extra": extra, "message": str(exc).splitlines()[0],
-                           "detail": "\n".join(str(exc).splitlines()[-3:]), "hint": exc.hint})
+    known = set(bootstrap.available_extras())
+    missing = [e for e in args.extras if e not in known]
+    done, failed = bootstrap.install_extras([e for e in args.extras if e in known])
     ok = not missing and not failed
     human = f"installed: {', '.join(done) or '-'}"
     if missing:
@@ -349,6 +347,38 @@ def cmd_probe(args) -> int:
     return 0 if res.get("ok") else 1
 
 
+def cmd_onboard(args) -> int:
+    """Scan, install what the found devices need, and say what is left to do."""
+    import bootstrap
+    from rce import onboard, serve
+    from rce.scan import scan
+    devices, meta = scan(cidr=args.cidr, budget=args.budget)
+    warnings: list[dict] = meta.get("warnings") or []
+    installed: list[str] = []
+    failed: list[dict] = []
+    needed = onboard.needed_extras(devices)
+    if needed and not args.no_install:
+        installed, failed = bootstrap.install_extras(sorted(needed))
+        import importlib
+        importlib.invalidate_caches()
+    inv = Inventory()
+    order = inv.meta.get("last_order") or list(inv.devices)
+    devices = [inv.devices[i] for i in order if i in inv.devices]
+    cfg = serve.load_config()
+    remote = {"running": serve.is_running(cfg), "urls": serve.remote_urls(cfg), "autostart": serve.autostart_path().exists()}
+    report = onboard.build(devices, inv, installed=installed, failed=failed, warnings=warnings, remote=remote,
+                           scan_meta={k: meta.get(k) for k in ("network", "duration_s", "hosts_seen")})
+    if needed and args.no_install:
+        report["not_installed"] = needed
+    out(report, onboard.human(report))
+    return 0
+
+
+def cmd_scene(args) -> int:
+    from rce import scenes
+    return scenes.cli(args, out)
+
+
 def cmd_adapter(args) -> int:
     from rce import scaffold
     res = scaffold.scaffold(args.name, label=args.label, library=args.library, port=args.port,
@@ -377,10 +407,25 @@ def cmd_serve(args) -> int:
         res = serve.uninstall_autostart()
         out(res, f"Autostart removed: {res.get('removed') or 'nothing to remove'}")
         return 0
-    if args.url:
+    if args.url or args.qr:
         running = serve.is_running(cfg)
-        res = {"running": running, "urls": serve.remote_urls(cfg), "port": cfg["port"]}
-        out(res, ("running" if running else "not running") + "\n" + "\n".join(res["urls"]))
+        urls = serve.remote_urls(cfg)
+        res = {"running": running, "urls": urls, "port": cfg["port"],
+               "qr_page": f"http://localhost:{cfg['port']}/qr  (open on this PC, scan with the phone)"}
+        human = ("running" if running else "not running") + "\n" + "\n".join(urls)
+        if args.qr and urls:
+            try:
+                from rce import qr
+                from rce.inventory import RCE_HOME
+                res["qr_svg"] = str(qr.save_svg(urls[0], RCE_HOME / "remote-qr.svg"))
+                res["qr_terminal"] = qr.terminal(urls[0])
+                human += "\n\n" + res["qr_terminal"] + f"\n\nalso saved as {res['qr_svg']}"
+            except Exception as exc:
+                res["qr_error"] = f"{type(exc).__name__}: {exc}"
+                human += f"\n(QR code unavailable: {exc})"
+        if not running:
+            human += "\nstart it with: rce serve --background   (or --install for every logon)"
+        out(res, human)
         return 0
     if args.stop:
         ok = serve.stop_running(cfg)
@@ -448,7 +493,14 @@ def cmd_doctor(args) -> int:
         report["keyring_backend"] = type(keyring.get_keyring()).__name__
     except Exception as exc:
         report["keyring_backend"] = f"unavailable ({type(exc).__name__})"
-    human = "\n".join(f"{k:>16}: {v}" for k, v in report.items())
+    try:
+        from rce import preflight
+        report["warnings"] = preflight.check()
+    except Exception:
+        report["warnings"] = []
+    human = "\n".join(f"{k:>16}: {v}" for k, v in report.items() if k != "warnings")
+    for w in report["warnings"]:
+        human += f"\n! {w.get('message')}" + (f"\n  {w.get('hint')}" if w.get("hint") else "")
     if getattr(args, "deep", False):
         report["adapters"] = _adapter_health()
         human += "\n\nadapters (library installed / contract against the installed version / maturity):"
@@ -585,6 +637,18 @@ def build_parser() -> argparse.ArgumentParser:
     pb.add_argument("--yes", action="store_true", help="confirm a state-changing upnp-call")
     pb.set_defaults(func=cmd_probe)
 
+    ob = sub.add_parser("onboard", help="first-time setup: scan, install what is needed, checklist")
+    ob.add_argument("--cidr", help="network to scan instead of the auto-detected one")
+    ob.add_argument("--budget", type=float, default=6.0)
+    ob.add_argument("--no-install", action="store_true", help="only report which packages would be installed")
+    ob.set_defaults(func=cmd_onboard)
+
+    sc = sub.add_parser("scene", help="named sequences of actions across devices")
+    sc.add_argument("verb", choices=["list", "save", "run", "delete", "show"])
+    sc.add_argument("name", nargs="?")
+    sc.add_argument("steps", nargs="*", help='for save: one quoted step per argument, e.g. "tv launch netflix"')
+    sc.set_defaults(func=cmd_scene)
+
     ad = sub.add_parser("adapter", help="development: generate the files for a new adapter")
     ad.add_argument("verb", choices=["scaffold"])
     ad.add_argument("name")
@@ -602,6 +666,7 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--install", action="store_true", help="start at every logon (autostart)")
     sv.add_argument("--uninstall", action="store_true", help="remove the autostart entry")
     sv.add_argument("--url", action="store_true", help="print the phone URL and whether the server runs")
+    sv.add_argument("--qr", action="store_true", help="print the phone URL as a QR code (and save it as SVG)")
     sv.add_argument("--stop", action="store_true", help="stop a running server")
     sv.set_defaults(func=cmd_serve)
     for name, sp in sub.choices.items():     # accept --json after the subcommand as well

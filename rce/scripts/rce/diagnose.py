@@ -50,7 +50,8 @@ async def _ping(ip: str) -> bool:
     return await ping_once(ip, asyncio.Semaphore(1), 900)
 
 
-async def diagnose_async(dev: Device, inv: Inventory, adapter_name: str | None = None) -> dict[str, Any]:
+async def diagnose_async(dev: Device, inv: Inventory, adapter_name: str | None = None,
+                         runtime=None) -> dict[str, Any]:
     stages: list[dict[str, Any]] = []
 
     # 1 known ------------------------------------------------------------------------------
@@ -172,7 +173,11 @@ async def diagnose_async(dev: Device, inv: Inventory, adapter_name: str | None =
         return _finish(dev, stages, cls)
     t0 = time.perf_counter()
     try:
-        res = await asyncio.wait_for(inst.status(), 25)
+        if runtime is not None:
+            loop = asyncio.get_running_loop()
+            res = await asyncio.wait_for(loop.run_in_executor(None, runtime.status, cls, dev, inv), 30)
+        else:
+            res = await asyncio.wait_for(inst.status(), 25)
         took = round(time.perf_counter() - t0, 1)
         if res.ok:
             stages.append(_stage("protocol", True, f"status request answered in {took} s", status=res.data))
@@ -203,5 +208,5 @@ def _finish(dev: Device, stages: list[dict[str, Any]], cls) -> dict[str, Any]:
     }
 
 
-def diagnose(dev: Device, inv: Inventory, adapter_name: str | None = None) -> dict[str, Any]:
-    return asyncio.run(diagnose_async(dev, inv, adapter_name))
+def diagnose(dev: Device, inv: Inventory, adapter_name: str | None = None, runtime=None) -> dict[str, Any]:
+    return asyncio.run(diagnose_async(dev, inv, adapter_name, runtime))

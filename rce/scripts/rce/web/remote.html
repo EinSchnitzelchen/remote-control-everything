@@ -6,7 +6,12 @@
 <meta name="theme-color" content="#15171c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Remote">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>rce remote</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -20,16 +25,18 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px}
-body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overscroll-behavior:none;user-select:none}
+body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+input{user-select:text;-webkit-user-select:text}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
-button:focus-visible{outline:2px solid var(--led);outline-offset:2px}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--led);outline-offset:2px}
 .hidden{display:none!important}
 /* header */
 header{display:flex;align-items:center;gap:12px;padding:14px var(--pad) 8px;position:sticky;top:0;background:linear-gradient(var(--bg) 70%,transparent);z-index:2}
-header h1{font-family:var(--display);font-weight:700;font-size:26px;letter-spacing:.02em;margin:0;flex:1;text-transform:uppercase}
-header h1 small{display:block;font:500 12px var(--body);letter-spacing:.12em;color:var(--ink-dim);text-transform:uppercase}
-.iconbtn{width:44px;height:44px;border-radius:12px;background:var(--surface);display:grid;place-items:center;color:var(--ink-dim)}
+header h1{font-family:var(--display);font-weight:700;font-size:26px;letter-spacing:.02em;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
+header h1 small{display:block;font:500 12px var(--body);letter-spacing:.12em;color:var(--ink-dim);text-transform:uppercase;overflow:hidden;text-overflow:ellipsis}
+.iconbtn{width:44px;height:44px;border-radius:12px;background:var(--surface);display:grid;place-items:center;color:var(--ink-dim);flex:none}
 .iconbtn:active{background:var(--key-hi)}
+.iconbtn.txt{font:700 14px var(--display);letter-spacing:.06em}
 /* LED */
 .led{width:10px;height:10px;border-radius:50%;background:var(--ink-faint);box-shadow:0 0 0 2px var(--edge) inset;flex:none;transition:background .3s,box-shadow .3s}
 .led.on{background:var(--led);box-shadow:0 0 10px 2px var(--led-glow)}
@@ -47,17 +54,33 @@ main{padding:0 var(--pad) 24px;max-width:560px;margin:0 auto}
 .card .t b{display:block;font-family:var(--display);font-weight:600;font-size:20px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .t span{display:block;font-size:13px;color:var(--ink-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card.muted{opacity:.55}
-.tag{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;padding:4px 8px;border-radius:999px;background:var(--key);color:var(--ink-dim);flex:none}
+.tag{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;padding:4px 8px;border-radius:999px;background:var(--key);color:var(--ink-dim);flex:none;white-space:nowrap;max-width:45%;overflow:hidden;text-overflow:ellipsis}
 .tag.ok{color:var(--ok)} .tag.warn{color:var(--led)}
 .empty{text-align:center;color:var(--ink-dim);padding:40px 20px;line-height:1.5}
 .empty b{display:block;font-family:var(--display);font-size:22px;color:var(--ink);margin-bottom:6px}
 .primary{display:inline-block;margin-top:14px;padding:12px 20px;border-radius:12px;background:var(--led);color:#1a1200;font-weight:600}
+.banner{width:100%;display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:11px 14px;border-radius:12px;background:#2b2418;color:var(--led);font-weight:500;font-size:14px;text-align:left}
+.banner svg{flex:none}
+.banner span{flex:1;min-width:0}
+.hid{margin-top:18px}
+.hid .card{background:var(--key);margin:10px 0 0}
+/* scenes */
+.scenes{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 6px;margin:0 -2px;scrollbar-width:none}
+.scenes::-webkit-scrollbar{display:none}
+.scene{flex:none;min-height:44px;max-width:70vw;padding:0 16px;border-radius:999px;background:var(--surface);box-shadow:0 2px 0 var(--edge),0 1px 0 var(--key-hi) inset;font-family:var(--display);font-weight:600;font-size:17px;letter-spacing:.03em;display:flex;align-items:center;gap:8px;-webkit-touch-callout:none}
+.scene span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scene:active{background:var(--key-hi)}
+.scene::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--led);flex:none}
+.scene.running{opacity:.7;pointer-events:none}
+.scene.running::before{animation:pulse 1s infinite}
+.hintline{color:var(--ink-faint);font-size:13px;line-height:1.45;margin:2px 2px 0}
 /* remote */
 .remote{display:flex;flex-direction:column;gap:14px;padding-bottom:28px}
 .row{display:grid;gap:10px}
 .row.c3{grid-template-columns:repeat(3,1fr)} .row.c4{grid-template-columns:repeat(4,1fr)} .row.c2{grid-template-columns:repeat(2,1fr)}
 .key{height:56px;border-radius:14px;background:var(--key);display:grid;place-items:center;font-family:var(--display);font-weight:600;font-size:17px;letter-spacing:.03em;text-transform:uppercase;color:var(--ink);box-shadow:0 2px 0 var(--edge),0 1px 0 var(--key-hi) inset;transition:transform .05s}
 .key:active,.key.pressed{transform:translateY(2px);box-shadow:0 0 0 var(--edge),0 1px 0 var(--key-hi) inset;background:var(--key-hi)}
+.key:disabled{opacity:.5}
 .key svg{width:24px;height:24px}
 .key.power{background:#2b2418;color:var(--led)}
 .key.danger{color:var(--warn)}
@@ -77,11 +100,11 @@ main{padding:0 var(--pad) 24px;max-width:560px;margin:0 auto}
 .dpad svg{width:26px;height:26px}
 /* apps */
 .apps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.apps .key{height:46px;font-size:14px;letter-spacing:.06em;color:#fff}
+.apps .key{height:46px;font-size:14px;letter-spacing:.06em;color:#fff;padding:0 4px;overflow:hidden}
 .app-netflix{background:var(--nf)!important}.app-youtube{background:var(--yt)!important}.app-prime{background:var(--pv)!important}.app-disney{background:var(--dp)!important}.app-spotify{background:var(--sp)!important}
 /* generic */
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.grid .key{height:60px;font-size:16px;text-transform:none;letter-spacing:0;padding:0 10px;text-align:center}
+.grid .key{height:60px;font-size:16px;text-transform:none;letter-spacing:0;padding:0 10px;text-align:center;overflow-wrap:anywhere}
 .grid .key.wide{grid-column:span 2}
 details{background:var(--surface);border-radius:var(--r);padding:10px 14px}
 summary{cursor:pointer;font-family:var(--display);font-weight:600;font-size:17px;color:var(--ink-dim)}
@@ -92,6 +115,7 @@ summary{cursor:pointer;font-family:var(--display);font-weight:600;font-size:17px
 .field{display:block;margin-bottom:10px}
 .field span{display:block;font:600 11px var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-dim);margin-bottom:4px}
 .field input,.pin{width:100%;padding:12px;border-radius:10px;border:1px solid var(--key-hi);background:var(--bg);color:var(--ink);font:inherit;margin-bottom:10px}
+.field small{display:block;color:var(--ink-faint);font-size:12px;margin:-4px 0 6px}
 .setup-block .key{text-transform:none;letter-spacing:0;font-size:16px}
 /* connection check */
 .foot{margin-top:6px}
@@ -101,43 +125,57 @@ summary{cursor:pointer;font-family:var(--display);font-weight:600;font-size:17px
 .stages li{display:grid;grid-template-columns:14px 84px 1fr;gap:8px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--key);font-size:13px;color:var(--ink-dim)}
 .stages li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ink-faint);align-self:center}
 .stages li.ok::before{background:var(--ok)} .stages li.bad::before{background:var(--warn)}
-.stages li b{font-family:var(--display);font-weight:600;font-size:15px;color:var(--ink);text-transform:uppercase;letter-spacing:.04em}
+.stages li b{font-family:var(--display);font-weight:600;font-size:15px;color:var(--ink);text-transform:uppercase;letter-spacing:.04em;overflow:hidden;text-overflow:ellipsis}
+.stages li span{min-width:0;overflow-wrap:anywhere}
 .stages li.bad span{color:var(--ink)}
+.stages.steps li{grid-template-columns:14px 1fr}
+.stages.steps li b{text-transform:none;font-size:16px}
+.stages.steps li div{min-width:0;overflow-wrap:anywhere}
+.stages.steps li div span{display:block}
 .verdict{margin:12px 0 6px;font-weight:500} .verdict.bad{color:var(--warn)} .verdict.ok{color:var(--ok)}
 /* status + toast */
-.status{display:flex;gap:14px;flex-wrap:wrap;color:var(--ink-dim);font-size:13px;padding:0 4px}
+.status{display:flex;gap:14px;flex-wrap:wrap;color:var(--ink-dim);font-size:13px;padding:0 4px;min-height:18px}
 .status b{color:var(--ink);font-weight:500}
-.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;background:var(--surface);color:var(--ink);padding:12px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:92vw;font-size:14px;transition:.2s;pointer-events:none;z-index:9}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;background:var(--surface);color:var(--ink);padding:12px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:92vw;font-size:14px;transition:.2s;pointer-events:none;z-index:9;overflow-wrap:anywhere}
 .toast.show{opacity:1;transform:translateX(-50%)}
 .toast.err{border-left:3px solid var(--warn)} .toast.ok{border-left:3px solid var(--ok)}
 /* dialog */
-dialog{border:0;border-radius:var(--r);background:var(--surface);color:var(--ink);padding:20px;max-width:360px;width:90vw}
+dialog{border:0;border-radius:var(--r);background:var(--surface);color:var(--ink);padding:20px;max-width:360px;width:90vw;max-height:88vh;overflow:auto;position:fixed}
 dialog::backdrop{background:rgba(0,0,0,.6)}
-dialog h2{font-family:var(--display);margin:0 0 8px;font-size:22px}
-dialog p{margin:0 0 14px;color:var(--ink-dim);line-height:1.45}
+dialog h2{font-family:var(--display);margin:0 36px 8px 0;font-size:22px;overflow-wrap:anywhere}
+dialog p{margin:0 0 14px;color:var(--ink-dim);line-height:1.45;overflow-wrap:anywhere}
 dialog code{display:block;background:var(--bg);padding:10px;border-radius:8px;font-size:13px;margin-bottom:14px;word-break:break-all}
-dialog input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--key-hi);background:var(--bg);color:var(--ink);font:inherit;margin-bottom:14px}
-.dlg-actions{display:flex;gap:10px;justify-content:flex-end}
+dialog input[type=text],dialog input:not([type]){width:100%;padding:12px;border-radius:10px;border:1px solid var(--key-hi);background:var(--bg);color:var(--ink);font:inherit;margin-bottom:14px}
+.dlg-x{position:absolute;top:8px;right:8px;width:40px;height:40px;border-radius:10px;font-size:24px;line-height:1;color:var(--ink-dim)}
+.dlg-x:active{background:var(--key)}
+.dlg-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 .dlg-actions button{padding:10px 16px;border-radius:10px;background:var(--key);font-weight:600}
 .dlg-actions .go{background:var(--led);color:#1a1200}
 .dlg-actions .go.danger{background:var(--warn);color:#fff}
+.toggle{display:flex;align-items:center;gap:12px;min-height:44px;margin:0 0 6px;cursor:pointer}
+.toggle input{width:22px;height:22px;accent-color:var(--led);margin:0;flex:none}
+.toggle span{color:var(--ink)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <header>
   <button class="iconbtn hidden" id="back" aria-label="Back to devices">
-    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
   </button>
   <div class="led" id="led" aria-hidden="true"></div>
   <h1 id="title">Remote<small id="subtitle">your devices</small></h1>
+  <button class="iconbtn hidden" id="edit" aria-label="Edit device">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
+  </button>
+  <button class="iconbtn txt" id="lang" aria-label="Switch language">DE</button>
   <button class="iconbtn" id="rescan" aria-label="Scan the network">
-    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
   </button>
 </header>
 <main id="main"></main>
-<div class="toast" id="toast" role="status"></div>
-<dialog id="dlg"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg" aria-modal="true"></dialog>
 
 <script>
 (() => {
@@ -146,6 +184,85 @@ const main = $('#main'), led = $('#led'), toast = $('#toast'), dlg = $('#dlg');
 const url = new URL(location.href);
 let token = url.searchParams.get('token');
 try { if (token) { localStorage.setItem('rce.token', token); history.replaceState(null, '', location.pathname); } else token = localStorage.getItem('rce.token'); } catch (e) {}
+
+// ---- language ------------------------------------------------------------------------
+const I18N = {
+  en: {
+    appName: 'Remote', subtitle: 'your devices', back: 'Back to devices', scan: 'Scan the network', editDevice: 'Edit device',
+    switchLang: 'Switch to German', otherLang: 'DE', close: 'Close', cancel: 'Cancel', save: 'Save', send: 'Send', del: 'Delete',
+    loading: 'Loading…', badToken: 'Wrong or missing access token. Open the link that rce serve printed.',
+    netError: 'No connection to the PC', failed: 'failed', done: 'done',
+    noDevices: 'No devices yet', noDevicesHint: 'Scan the network to find what is around you.', scanNow: 'Scan now',
+    unreachable: 'Cannot reach the remote server', unreachableHint: 'Is rce serve running on the PC, and is the phone on the same Wi-Fi?',
+    kind_tv: 'TV & streaming', kind_audio: 'Audio', kind_light: 'Lights & plugs', kind_vacuum: 'Vacuums', kind_computer: 'Computers',
+    kind_console: 'Consoles', kind_network: 'Network', kind_other: 'Other',
+    favorites: 'Favorites', noRoom: 'No room', notControllable: 'Detected, not controllable', hiddenSection: 'Hidden ({n})',
+    tagReady: 'ready', tagPair: 'pair first', tagLogin: 'login first', tagOffline: 'offline · wake',
+    bannerOne: '1 device needs a one-time step', bannerMany: '{n} devices need a one-time step',
+    scanning: 'Scanning the network, 10-20 seconds…', found: '{n} devices found', scanFailed: 'Scan failed',
+    scenes: 'Scenes', sceneEmpty: 'Scenes run several actions at once. Ask Claude to create one, or use rce scene save.',
+    sceneHint: 'Press and hold a scene to see its steps or delete it.', sceneRunning: 'Running {name}…',
+    sceneDone: '{name} done', sceneFailed: '{name}: {n} step(s) failed', sceneNoResult: 'Scene could not run',
+    sceneDeleteTitle: 'Delete scene?', sceneDeleteText: 'Delete "{name}"? This cannot be undone.', sceneDeleted: 'Scene deleted',
+    stepWait: 'Wait {s} s', stepsTitle: 'Steps', sceneResults: 'Results',
+    setupTitle: 'One-time setup', needsPairing: '{adapter} needs pairing with the device.', startPairing: 'Start pairing',
+    pinPlaceholder: 'code shown on the device', sendCode: 'Send code', paired: 'Paired',
+    needsLogin: '{adapter} needs a one-time login. Only keys and tokens are stored on the PC.',
+    runOnPc: '{adapter}: run on the PC in a terminal:', logIn: 'Log in', loggingIn: 'Logging in…',
+    k_power: 'Power', k_input: 'Input', k_mute: 'Mute', k_home: 'Home', k_back: 'Back', k_menu: 'Menu', k_play: 'Play', k_pause: 'Pause',
+    k_stop: 'Stop', k_up: 'Up', k_down: 'Down', k_left: 'Left', k_right: 'Right', k_ok: 'OK',
+    volShort: 'VOL', chShort: 'CH', volUp: 'Volume up', volDown: 'Volume down', chUp: 'Channel up', chDown: 'Channel down', volume: 'Volume',
+    more: 'More ({n})', confirmBadge: 'confirm', wakeToast: 'Waking up… a TV in deep standby needs 15-30 s',
+    untried: 'This device type has not been confirmed on a real device yet. If something does not work, the check below shows where.',
+    check: 'Check connection', checking: 'Checking, up to 30 seconds…', checkFailed: 'The check could not run.', next: 'Next:',
+    sPower: 'power', sScreen: 'screen', sApp: 'app', sVolume: 'volume', sMuted: 'muted', sMedia: 'media', sBattery: 'battery', vOn: 'on', vOff: 'off',
+    confirmTitle: 'Confirm {act}', confirmText: 'This action is marked as needing confirmation.', runAct: 'Run {act}',
+    editTitle: 'Edit device', fName: 'Name', fNameHint: 'Leave empty for the automatic name.', fRoom: 'Room', fRoomPh: 'e.g. Living room',
+    fFav: 'Favorite', fHide: 'Hide from the list', saved: 'Saved', saveFailed: 'Could not save',
+  },
+  de: {
+    appName: 'Fernbedienung', subtitle: 'deine Geräte', back: 'Zurück zu den Geräten', scan: 'Netzwerk scannen', editDevice: 'Gerät bearbeiten',
+    switchLang: 'Auf Englisch umstellen', otherLang: 'EN', close: 'Schließen', cancel: 'Abbrechen', save: 'Speichern', send: 'Senden', del: 'Löschen',
+    loading: 'Lädt…', badToken: 'Zugangstoken falsch oder fehlt. Öffne den Link, den rce serve ausgegeben hat.',
+    netError: 'Keine Verbindung zum PC', failed: 'fehlgeschlagen', done: 'erledigt',
+    noDevices: 'Noch keine Geräte', noDevicesHint: 'Scanne das Netzwerk, um Geräte in deiner Umgebung zu finden.', scanNow: 'Jetzt scannen',
+    unreachable: 'Server nicht erreichbar', unreachableHint: 'Läuft rce serve auf dem PC, und ist das Handy im selben WLAN?',
+    kind_tv: 'TV & Streaming', kind_audio: 'Audio', kind_light: 'Lampen & Steckdosen', kind_vacuum: 'Saugroboter', kind_computer: 'Computer',
+    kind_console: 'Konsolen', kind_network: 'Netzwerk', kind_other: 'Sonstiges',
+    favorites: 'Favoriten', noRoom: 'Ohne Raum', notControllable: 'Erkannt, nicht steuerbar', hiddenSection: 'Ausgeblendet ({n})',
+    tagReady: 'bereit', tagPair: 'erst koppeln', tagLogin: 'erst anmelden', tagOffline: 'offline · wecken',
+    bannerOne: '1 Gerät braucht einen einmaligen Schritt', bannerMany: '{n} Geräte brauchen einen einmaligen Schritt',
+    scanning: 'Scanne das Netzwerk, 10–20 Sekunden …', found: '{n} Geräte gefunden', scanFailed: 'Scan fehlgeschlagen',
+    scenes: 'Szenen', sceneEmpty: 'Szenen führen mehrere Aktionen auf einmal aus. Bitte Claude, eine anzulegen, oder nutze rce scene save.',
+    sceneHint: 'Szene gedrückt halten, um die Schritte zu sehen oder sie zu löschen.', sceneRunning: '{name} läuft …',
+    sceneDone: '{name} erledigt', sceneFailed: '{name}: {n} Schritt(e) fehlgeschlagen', sceneNoResult: 'Szene konnte nicht laufen',
+    sceneDeleteTitle: 'Szene löschen?', sceneDeleteText: '„{name}“ löschen? Das lässt sich nicht rückgängig machen.', sceneDeleted: 'Szene gelöscht',
+    stepWait: '{s} s warten', stepsTitle: 'Schritte', sceneResults: 'Ergebnis',
+    setupTitle: 'Einmalige Einrichtung', needsPairing: '{adapter} muss mit dem Gerät gekoppelt werden.', startPairing: 'Kopplung starten',
+    pinPlaceholder: 'Code vom Gerät', sendCode: 'Code senden', paired: 'Gekoppelt',
+    needsLogin: '{adapter} braucht einmalig eine Anmeldung. Auf dem PC werden nur Schlüssel und Tokens gespeichert.',
+    runOnPc: '{adapter}: auf dem PC im Terminal ausführen:', logIn: 'Anmelden', loggingIn: 'Anmeldung läuft …',
+    k_power: 'Ein/Aus', k_input: 'Eingang', k_mute: 'Stumm', k_home: 'Start', k_back: 'Zurück', k_menu: 'Menü', k_play: 'Wiedergabe', k_pause: 'Pause',
+    k_stop: 'Stopp', k_up: 'Hoch', k_down: 'Runter', k_left: 'Links', k_right: 'Rechts', k_ok: 'OK',
+    volShort: 'LAUT', chShort: 'PROG', volUp: 'Lauter', volDown: 'Leiser', chUp: 'Programm hoch', chDown: 'Programm runter', volume: 'Lautstärke',
+    more: 'Mehr ({n})', confirmBadge: 'bestätigen', wakeToast: 'Wird geweckt … ein TV im Tiefschlaf braucht 15–30 s',
+    untried: 'Dieser Gerätetyp wurde noch nicht an einem echten Gerät bestätigt. Wenn etwas nicht klappt, zeigt die Prüfung unten, woran es liegt.',
+    check: 'Verbindung prüfen', checking: 'Prüfe, bis zu 30 Sekunden …', checkFailed: 'Die Prüfung konnte nicht laufen.', next: 'Als Nächstes:',
+    sPower: 'Strom', sScreen: 'Bild', sApp: 'App', sVolume: 'Lautstärke', sMuted: 'stumm', sMedia: 'Medien', sBattery: 'Akku', vOn: 'an', vOff: 'aus',
+    confirmTitle: '{act} bestätigen', confirmText: 'Diese Aktion muss bestätigt werden.', runAct: '{act} ausführen',
+    editTitle: 'Gerät bearbeiten', fName: 'Name', fNameHint: 'Leer lassen für den automatischen Namen.', fRoom: 'Raum', fRoomPh: 'z. B. Wohnzimmer',
+    fFav: 'Favorit', fHide: 'In der Liste ausblenden', saved: 'Gespeichert', saveFailed: 'Speichern fehlgeschlagen',
+  },
+};
+let lang = (navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en';
+try { const s = localStorage.getItem('rce.lang'); if (s === 'de' || s === 'en') lang = s; } catch (e) {}
+function t(key, vars) {
+  let s = (I18N[lang] && I18N[lang][key]) ?? I18N.en[key] ?? key;
+  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);
+  return s;
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const h = (key, vars) => esc(t(key, vars));      // translated and escaped, for innerHTML
 
 const ICONS = {
   tv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
@@ -156,6 +273,7 @@ const ICONS = {
   console: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 8h12a4 4 0 0 1 4 4v3a3 3 0 0 1-5.2 2L15 15H9l-1.8 2A3 3 0 0 1 2 15v-3a4 4 0 0 1 4-4z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".8"/><circle cx="18" cy="13.5" r=".8"/></svg>',
   network: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="13" width="18" height="6" rx="2"/><path d="M7 16h.01M11 16h.01M12 13V8M8 8h8"/></svg>',
   other: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg>',
   power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
@@ -170,70 +288,156 @@ const ICONS = {
   stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>',
   input: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 4v16"/></svg>',
 };
-const KIND_LABEL = {tv:'TV & streaming', audio:'Audio', light:'Lights & plugs', vacuum:'Vacuums', computer:'Computers', console:'Consoles', network:'Network', other:'Other'};
+const KINDS = ['tv','audio','light','vacuum','computer','console','network','other'];
 
-let state = {view:'list', devices:[], device:null, caps:null, status:null};
+let state = {view:'list', devices:[], scenes:[], device:null, caps:null, status:null};
 
 // ---- api --------------------------------------------------------------------------
 async function api(path, opts={}) {
-  const r = await fetch(path, {...opts, headers:{'Content-Type':'application/json','X-RCE-Token':token||'', ...(opts.headers||{})}});
+  let r;
+  try { r = await fetch(path, {...opts, headers:{'Content-Type':'application/json','X-RCE-Token':token||'', ...(opts.headers||{})}}); }
+  catch (e) { showToast(t('netError'), 'err'); throw e; }
   const data = await r.json().catch(() => ({ok:false, message:'bad response'}));
-  if (r.status === 401) { showToast('Wrong or missing access token. Open the link that rce serve printed.', 'err'); throw new Error('unauthorized'); }
+  if (r.status === 401) { showToast(t('badToken'), 'err'); throw new Error('unauthorized'); }
   return {status:r.status, data};
 }
-function showToast(msg, kind='') { toast.textContent = msg; toast.className = 'toast show ' + kind; clearTimeout(showToast.t); showToast.t = setTimeout(() => toast.className = 'toast', 2600); }
+function showToast(msg, kind='', ms=2600) { toast.textContent = msg; toast.className = 'toast show ' + kind; clearTimeout(showToast.t); showToast.t = setTimeout(() => toast.className = 'toast', ms); }
 function buzz(ms=12) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
+const devUrl = (id, tail) => `/api/devices/${encodeURIComponent(id)}/${tail}`;
+
+// ---- header ---------------------------------------------------------------------------
+function setHeader() {
+  const remote = state.view === 'remote' && state.device;
+  document.documentElement.lang = lang;
+  $('#back').classList.toggle('hidden', !remote); $('#back').setAttribute('aria-label', t('back'));
+  $('#edit').classList.toggle('hidden', !remote); $('#edit').setAttribute('aria-label', t('editDevice'));
+  $('#rescan').classList.toggle('hidden', !!remote); $('#rescan').setAttribute('aria-label', t('scan'));
+  const lb = $('#lang'); lb.classList.toggle('hidden', !!remote); lb.textContent = t('otherLang'); lb.setAttribute('aria-label', t('switchLang'));
+  $('#title').firstChild.textContent = remote ? state.device.name : t('appName');
+  $('#subtitle').textContent = remote ? state.device.label : t('subtitle');
+}
+$('#lang').onclick = () => {
+  lang = lang === 'de' ? 'en' : 'de';
+  try { localStorage.setItem('rce.lang', lang); } catch (e) {}
+  setHeader(); if (state.view === 'list') renderList(); else if (state.caps) renderRemote();
+};
 
 // ---- device list --------------------------------------------------------------------
 async function loadDevices() {
-  $('#back').classList.add('hidden'); $('#title').firstChild.textContent = 'Remote'; $('#subtitle').textContent = 'your devices';
+  state.view = 'list'; state.device = null; clearTimeout(refreshTimer); setHeader();
   led.className = 'led busy';
-  const {data} = await api('/api/devices');
+  const [{data}, sc] = await Promise.all([api('/api/devices'), api('/api/scenes').catch(() => null)]);
   state.devices = data.devices || [];
+  if (sc && sc.data && Array.isArray(sc.data.scenes)) state.scenes = sc.data.scenes;
   led.className = 'led';
   renderList();
 }
+function stateOf(d) { return d.state || ({yes:'ready', pairing:'needs_pairing', login:'needs_login'}[d.controllable] || 'unsupported'); }
+function needsStep(d) { const s = stateOf(d); return s === 'needs_pairing' || s === 'needs_login'; }
+function scenesHtml() {
+  if (!state.scenes.length) return `<div class="section-label">${h('scenes')}</div><p class="hintline">${h('sceneEmpty')}</p>`;
+  return `<div class="section-label">${h('scenes')}</div><div class="scenes">` +
+    state.scenes.map(s => `<button class="scene" data-sid="${esc(s.id)}"><span>${esc(s.name)}</span></button>`).join('') +
+    `</div><p class="hintline">${h('sceneHint')}</p>`;
+}
 function renderList() {
-  const groups = {};
-  for (const d of state.devices) { if (d.controllable === 'no') continue; (groups[d.kind] ||= []).push(d); }
-  const rest = state.devices.filter(d => d.controllable === 'no');
   if (!state.devices.length) {
-    main.innerHTML = `<div class="empty"><b>No devices yet</b>Scan the network to find what is around you.<br><button class="primary" id="scan">Scan now</button></div>`;
+    main.innerHTML = `<div class="empty"><b>${h('noDevices')}</b>${h('noDevicesHint')}<br><button class="primary" id="scan">${h('scanNow')}</button></div>`;
     $('#scan').onclick = rescan; return;
   }
-  let html = '';
-  for (const kind of ['tv','audio','light','vacuum','computer','console','network','other']) {
-    if (!groups[kind]) continue;
-    html += `<div class="section-label">${KIND_LABEL[kind]}</div>`;
-    for (const d of groups[kind]) html += card(d);
+  const shown = state.devices.filter(d => !d.hidden);
+  const ctl = shown.filter(d => d.controllable !== 'no');
+  const rest = shown.filter(d => d.controllable === 'no');
+  const hiddenDevs = state.devices.filter(d => d.hidden);
+  const favs = ctl.filter(d => d.favorite), others = ctl.filter(d => !d.favorite);
+  let html = scenesHtml();
+  const todo = shown.filter(needsStep);
+  if (todo.length) html += `<button class="banner" id="banner" data-id="${esc(todo[0].id)}">${ICONS.alert}<span>${h(todo.length === 1 ? 'bannerOne' : 'bannerMany', {n: todo.length})}</span></button>`;
+  if (favs.length) { html += `<div class="section-label">${h('favorites')}</div>`; for (const d of favs) html += card(d); }
+  const groups = new Map();
+  if (ctl.some(d => d.room)) {
+    for (const d of others) { const k = d.room || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d); }
+    const names = [...groups.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b, lang));
+    for (const k of names) { html += `<div class="section-label">${esc(k)}</div>`; for (const d of groups.get(k)) html += card(d); }
+    if (groups.has('')) { html += `<div class="section-label">${h('noRoom')}</div>`; for (const d of groups.get('')) html += card(d); }
+  } else {
+    for (const kind of KINDS) {
+      const list = others.filter(d => d.kind === kind); if (!list.length) continue;
+      html += `<div class="section-label">${h('kind_' + kind)}</div>`; for (const d of list) html += card(d);
+    }
   }
-  if (rest.length) { html += `<div class="section-label">Detected, not controllable</div>`; for (const d of rest) html += card(d, true); }
+  if (rest.length) { html += `<div class="section-label">${h('notControllable')}</div>`; for (const d of rest) html += card(d, true); }
+  if (hiddenDevs.length) html += `<details class="hid"><summary>${h('hiddenSection', {n: hiddenDevs.length})}</summary>${hiddenDevs.map(d => card(d)).join('')}</details>`;
   main.innerHTML = html;
-  main.querySelectorAll('.card[data-id]').forEach(el => el.onclick = () => openDevice(el.dataset.id));
+  main.querySelectorAll('.card[data-id], .banner[data-id]').forEach(el => el.onclick = () => openDevice(el.dataset.id));
+  main.querySelectorAll('.scene[data-sid]').forEach(bindScene);
 }
-function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function card(d, muted=false) {
-  const tag = !d.alive && !muted ? '<span class="tag warn">offline · wake</span>' : d.controllable === 'yes' || d.paired ? '<span class="tag ok">ready</span>' : d.controllable === 'pairing' ? '<span class="tag warn">pair first</span>' : d.controllable === 'login' ? '<span class="tag warn">login first</span>' : `<span class="tag">${esc(d.class.replace(/_/g,' '))}</span>`;
+  const tag = !d.alive && !muted ? `<span class="tag warn">${h('tagOffline')}</span>` : stateOf(d) === 'ready' ? `<span class="tag ok">${h('tagReady')}</span>` : stateOf(d) === 'needs_pairing' ? `<span class="tag warn">${h('tagPair')}</span>` : stateOf(d) === 'needs_login' ? `<span class="tag warn">${h('tagLogin')}</span>` : `<span class="tag">${esc(String(d.class || '').replace(/_/g,' '))}</span>`;
   const sub = [d.manufacturer, d.model].filter(Boolean).join(' · ') || d.label;
-  return `<button class="card ${muted?'muted':''}" ${muted?'':`data-id="${esc(d.id)}"`}><span class="glyph">${ICONS[d.kind]||ICONS.other}</span><span class="t"><b>${esc(d.name)}</b><span>${esc(sub)}</span></span>${tag}</button>`;
+  return `<button class="card ${muted?'muted':''}" ${muted?'':`data-id="${esc(d.id)}"`}><span class="glyph" aria-hidden="true">${ICONS[d.kind]||ICONS.other}</span><span class="t"><b>${esc(d.name)}</b><span>${esc(sub)}</span></span>${tag}</button>`;
 }
 async function rescan() {
-  led.className = 'led busy'; showToast('Scanning the network, 10-20 seconds…');
-  try { const {data} = await api('/api/scan', {method:'POST', body:'{}'}); state.devices = data.devices || []; showToast(`${state.devices.length} devices found`, 'ok'); }
-  catch (e) { showToast('Scan failed', 'err'); }
+  led.className = 'led busy'; showToast(t('scanning'), '', 20000);
+  try { const {data} = await api('/api/scan', {method:'POST', body:'{}'}); state.devices = data.devices || []; showToast(t('found', {n: state.devices.length}), 'ok'); }
+  catch (e) { showToast(t('scanFailed'), 'err'); }
   led.className = 'led'; if (state.view === 'list') renderList();
 }
 $('#rescan').onclick = rescan;
-$('#back').onclick = () => { state.view = 'list'; loadDevices(); };
+$('#back').onclick = () => loadDevices();
+$('#edit').onclick = () => editDevice();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state.view === 'list') loadDevices(); });
+
+// ---- scenes ---------------------------------------------------------------------------
+function stepLabel(r) {
+  if (r.wait !== undefined && !r.device) return t('stepWait', {s: r.wait});
+  const dev = state.devices.find(x => x.id === r.device);
+  return `${dev ? dev.name : r.device} · ${String(r.action || '').replace(/_/g, ' ')}`;
+}
+function stepsHtml(rows) {
+  return `<ul class="stages steps">` + rows.map(r => `<li class="${r.ok === false ? 'bad' : r.ok ? 'ok' : ''}"><div><b>${esc(stepLabel(r))}</b>${r.message ? `<span>${esc(r.message)}</span>` : ''}</div></li>`).join('') + `</ul>`;
+}
+function bindScene(btn) {
+  const sc = state.scenes.find(s => s.id === btn.dataset.sid); if (!sc) return;
+  let timer = null, fired = false;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  btn.addEventListener('pointerdown', () => { fired = false; cancel(); timer = setTimeout(() => { fired = true; buzz(25); sceneMenu(sc); }, 550); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, cancel));
+  btn.addEventListener('contextmenu', e => { e.preventDefault(); if (!fired) { fired = true; sceneMenu(sc); } });
+  btn.addEventListener('click', () => { if (fired) { fired = false; return; } runScene(sc, btn); });
+}
+async function runScene(sc, btn) {
+  if (btn.classList.contains('running')) return;
+  btn.classList.add('running'); btn.setAttribute('aria-busy', 'true'); buzz(); led.className = 'led busy';
+  showToast(t('sceneRunning', {name: sc.name}), '', 120000);
+  let res = null;
+  try { res = (await api(`/api/scenes/${encodeURIComponent(sc.id)}/run`, {method:'POST', body:'{}'})).data; } catch (e) { res = null; }
+  btn.classList.remove('running'); btn.removeAttribute('aria-busy'); led.className = 'led';
+  if (!res || !Array.isArray(res.results)) { showToast((res && res.message) || t('sceneNoResult'), 'err'); return; }
+  if (res.ok) { showToast(t('sceneDone', {name: sc.name}), 'ok'); return; }
+  const bad = res.results.filter(r => r.ok === false).length;
+  showToast(t('sceneFailed', {name: sc.name, n: bad}), 'err');
+  await modal(`<h2>${esc(sc.name)}</h2><p>${h('sceneResults')}</p>${stepsHtml(res.results)}<div class="dlg-actions"><button class="go" data-r="ok">${h('close')}</button></div>`, (finish, d) => { d.querySelector('[data-r]').onclick = () => finish(true); });
+}
+async function sceneMenu(sc) {
+  if (dlg.open) return;
+  const act = await modal(`<h2>${esc(sc.name)}</h2><p>${h('stepsTitle')}</p>${stepsHtml(sc.steps.map(s => s.wait !== undefined ? {wait: s.wait} : {device: s.device, action: s.action, message: (s.args || []).join(' ')}))}<div class="dlg-actions"><button data-r="close">${h('close')}</button><button class="go danger" data-r="del">${h('del')}</button></div>`,
+    (finish, d) => d.querySelectorAll('[data-r]').forEach(b => b.onclick = () => finish(b.dataset.r)));
+  if (act !== 'del') return;
+  if (!await confirmBox({title: t('sceneDeleteTitle'), text: t('sceneDeleteText', {name: sc.name}), ok: t('del'), danger: true})) return;
+  const {data} = await api(`/api/scenes/${encodeURIComponent(sc.id)}/delete`, {method:'POST', body:'{}'});
+  if (data.ok) { state.scenes = state.scenes.filter(s => s.id !== sc.id); showToast(t('sceneDeleted'), 'ok'); if (state.view === 'list') renderList(); }
+  else showToast(data.message || t('failed'), 'err');
+}
 
 // ---- remote -------------------------------------------------------------------------
 async function openDevice(id) {
   const d = state.devices.find(x => x.id === id); if (!d) return;
   state.view = 'remote'; state.device = d; state.caps = null; state.status = null;
-  $('#back').classList.remove('hidden'); $('#title').firstChild.textContent = d.name; $('#subtitle').textContent = d.label;
-  led.className = 'led busy'; main.innerHTML = '<div class="empty">Loading…</div>';
-  const {data} = await api(`/api/devices/${encodeURIComponent(id)}/capabilities`);
+  clearTimeout(refreshTimer); setHeader();
+  led.className = 'led busy'; main.innerHTML = `<div class="empty">${h('loading')}</div>`;
+  const {data} = await api(devUrl(id, 'capabilities'));
+  if (state.device !== d) return;
   state.caps = data; renderRemote(); refreshStatus();
 }
 function actions() {
@@ -246,14 +450,14 @@ function renderRemote() {
   const setup = (state.caps?.adapters||[]).filter(a => a.next_step);
   let html = `<div class="remote"><div class="status" id="status"></div>`;
   if (setup.length) {
-    html += `<details open><summary>One-time setup</summary><div id="setup" style="padding-top:8px">`;
+    html += `<details open><summary>${h('setupTitle')}</summary><div id="setup" style="padding-top:8px">`;
     for (const a of setup) {
       if (a.needs_pairing && a.paired === false) {
-        html += `<div class="setup-block" data-pair="${esc(a.adapter)}"><p class="hint">${esc(a.label)} needs pairing with the device.</p><button class="key" data-pair-start="${esc(a.adapter)}" style="width:100%">Start pairing</button><div class="pair-ui hidden"><p class="hint pair-msg"></p><input class="pin" inputmode="numeric" placeholder="code shown on the device" autocomplete="one-time-code"><button class="key pin-send" style="width:100%">Send code</button></div></div>`;
+        html += `<div class="setup-block" data-pair="${esc(a.adapter)}"><p class="hint">${h('needsPairing', {adapter: a.label})}</p><button class="key" data-pair-start="${esc(a.adapter)}" style="width:100%">${h('startPairing')}</button><div class="pair-ui hidden"><p class="hint pair-msg"></p><input class="pin" inputmode="numeric" placeholder="${h('pinPlaceholder')}" autocomplete="one-time-code"><button class="key pin-send" style="width:100%">${h('sendCode')}</button></div></div>`;
       } else if (a.needs_login && a.logged_in === false) {
         html += a.login_form
-          ? `<div class="setup-block" data-login="${esc(a.adapter)}"><p class="hint">${esc(a.label)} needs a one-time login. Nothing but keys and tokens is stored on the PC.</p><div class="login-form"></div></div>`
-          : `<div class="setup-block"><p class="hint">${esc(a.label)}: run on the PC in a terminal:</p><code>${esc(a.next_step)}</code></div>`;
+          ? `<div class="setup-block" data-login="${esc(a.adapter)}"><p class="hint">${h('needsLogin', {adapter: a.label})}</p><div class="login-form"></div></div>`
+          : `<div class="setup-block"><p class="hint">${h('runOnPc', {adapter: a.label})}</p><code>${esc(a.next_step)}</code></div>`;
       } else {
         html += `<div class="setup-block"><code>${esc(a.next_step)}</code></div>`;
       }
@@ -263,55 +467,56 @@ function renderRemote() {
   const has = n => acts.has(n);
   if (d.kind === 'tv' || d.kind === 'audio') {
     // row 1: power / input / mute
-    html += `<div class="row c3">` + key('power', (has('power')||has('on')||has('off'))?'power-smart':null, ICONS.power, 'power') + key('input', has('input')?'input':has('source')?'source':null, ICONS.input) + key('mute', has('mute')?'mute':null, ICONS.mute) + `</div>`;
+    html += `<div class="row c3">` + key('k_power', (has('power')||has('on')||has('off'))?'power-smart':null, ICONS.power, 'power') + key('k_input', has('input')?'input':has('source')?'source':null, ICONS.input) + key('k_mute', has('mute')?'mute':null, ICONS.mute) + `</div>`;
     // row 2: rockers + dpad
     const vol = has('volume_up') || has('volume_down'), ch = has('channel_up') || has('channel_down');
     const dpad = has('ok') || has('up');
     if (vol || ch || dpad) {
-      html += `<div class="midrow">` + (vol ? rocker('VOL', 'volume_up', 'volume_down') : '<span></span>') +
-        (dpad ? `<div class="dpad"><button class="u" data-act="up" aria-label="Up">${ICONS.up}</button><button class="l" data-act="left" aria-label="Left">${ICONS.left}</button><button class="ok" data-act="ok">OK</button><button class="r" data-act="right" aria-label="Right">${ICONS.right}</button><button class="d" data-act="down" aria-label="Down">${ICONS.down}</button></div>` : '<span></span>') +
-        (ch ? rocker('CH', 'channel_up', 'channel_down') : vol && !ch && has('volume') ? volSlider() : '<span></span>') + `</div>`;
+      html += `<div class="midrow">` + (vol ? rocker('volShort', 'volUp', 'volDown', 'volume_up', 'volume_down') : '<span></span>') +
+        (dpad ? `<div class="dpad"><button class="u" data-act="up" aria-label="${h('k_up')}">${ICONS.up}</button><button class="l" data-act="left" aria-label="${h('k_left')}">${ICONS.left}</button><button class="ok" data-act="ok" aria-label="${h('k_ok')}">OK</button><button class="r" data-act="right" aria-label="${h('k_right')}">${ICONS.right}</button><button class="d" data-act="down" aria-label="${h('k_down')}">${ICONS.down}</button></div>` : '<span></span>') +
+        (ch ? rocker('chShort', 'chUp', 'chDown', 'channel_up', 'channel_down') : vol && !ch && has('volume') ? volSlider() : '<span></span>') + `</div>`;
     }
     // row 3: nav
-    html += `<div class="row c3">` + key('home', has('home')?'home':null, ICONS.home) + key('back', has('back')?'back':null, ICONS.back) + key('menu', has('menu')?'menu':has('settings')?'settings':null, ICONS.menu) + `</div>`;
+    html += `<div class="row c3">` + key('k_home', has('home')?'home':null, ICONS.home) + key('k_back', has('back')?'back':null, ICONS.back) + key('k_menu', has('menu')?'menu':has('settings')?'settings':null, ICONS.menu) + `</div>`;
     // row 4: transport
     if (has('play') || has('pause') || has('play_pause'))
-      html += `<div class="row c3">` + key('play', has('play')?'play':has('play_pause')?'play_pause':null, ICONS.play) + key('pause', has('pause')?'pause':has('play_pause')?'play_pause':null, ICONS.pause) + key('stop', has('stop')?'stop':null, ICONS.stop) + `</div>`;
+      html += `<div class="row c3">` + key('k_play', has('play')?'play':has('play_pause')?'play_pause':null, ICONS.play) + key('k_pause', has('pause')?'pause':has('play_pause')?'play_pause':null, ICONS.pause) + key('k_stop', has('stop')?'stop':null, ICONS.stop) + `</div>`;
     // apps
     if (has('launch')) {
       const apps = [['netflix','Netflix'],['youtube','YouTube'],['prime','Prime'],['disney','Disney+'],['spotify','Spotify']].filter(([k]) => d.kind==='tv' || k==='spotify');
       html += `<div class="apps">` + apps.map(([k,l]) => `<button class="key app-${k}" data-act="launch" data-args="${k}">${l}</button>`).join('') + `</div>`;
     }
-    const used = new Set(['power','on','input','source','mute','volume_up','volume_down','volume','channel_up','channel_down','up','down','left','right','ok','home','back','menu','settings','play','pause','play_pause','stop','launch','status']);
+    const used = new Set(['power','on','off','input','source','mute','volume_up','volume_down','volume','channel_up','channel_down','up','down','left','right','ok','home','back','menu','settings','play','pause','play_pause','stop','launch','status']);
     const extra = [...acts.values()].filter(a => !used.has(a.name));
-    if (extra.length) html += `<details><summary>More (${extra.length})</summary><div class="grid" style="margin-top:10px">` + extra.map(a => genericKey(a)).join('') + `</div></details>`;
+    if (extra.length) html += `<details><summary>${h('more', {n: extra.length})}</summary><div class="grid" style="margin-top:10px">` + extra.map(a => genericKey(a)).join('') + `</div></details>`;
   } else {
     const list = [...acts.values()].filter(a => a.name !== 'status');
     html += `<div class="grid">` + list.map(a => genericKey(a)).join('') + `</div>`;
   }
   const primary = (state.caps?.adapters || []).find(a => a.available) || {};
   const untried = primary.maturity === 'mock' || primary.maturity === 'simulated';
-  html += `<div class="foot">${untried ? `<p class="hint">This device type has not been confirmed on a real device yet. If something does not work, the check below shows where.</p>` : ''}<button class="key check" id="check">Check connection</button><div id="checkout"></div></div>`;
+  html += `<div class="foot">${untried ? `<p class="hint">${h('untried')}</p>` : ''}<button class="key check" id="check">${h('check')}</button><div id="checkout"></div></div>`;
   html += `</div>`;
   main.innerHTML = html;
   $('#check').onclick = runCheck;
   main.querySelectorAll('[data-act]').forEach(el => el.onclick = () => press(el));
-  const slider = $('#vol'); if (slider) slider.onchange = () => send('volume', [slider.value]);
+  const slider = $('#vol'); if (slider) slider.onchange = () => send('volume', [slider.value], true);
   main.querySelectorAll('[data-login]').forEach(el => mountLogin(el));
   main.querySelectorAll('[data-pair-start]').forEach(el => el.onclick = () => startPairing(el));
+  if (state.status) applyStatus(state.status);
 }
 
 // ---- connection check -----------------------------------------------------------------------
 async function runCheck() {
   const box = $('#checkout'), btn = $('#check');
-  btn.disabled = true; led.className = 'led busy'; box.innerHTML = '<p class="hint">Checking, up to 30 seconds…</p>';
+  btn.disabled = true; led.className = 'led busy'; box.innerHTML = `<p class="hint">${h('checking')}</p>`;
   try {
-    const {data} = await api(`/api/devices/${encodeURIComponent(state.device.id)}/diagnose`);
+    const {data} = await api(devUrl(state.device.id, 'diagnose'));
     const rows = (data.stages || []).map(s => `<li class="${s.ok === true ? 'ok' : s.ok === false ? 'bad' : 'skip'}"><b>${esc(s.stage)}</b><span>${esc(s.detail)}</span></li>`).join('');
     box.innerHTML = `<ul class="stages">${rows}</ul><p class="verdict ${data.ok ? 'ok' : 'bad'}">${esc(data.summary)}</p>` +
-      (data.next_step ? `<p class="hint"><b>Next:</b> ${esc(data.next_step)}</p>` : '');
-  } catch (e) { box.innerHTML = '<p class="hint">The check could not run.</p>'; }
-  btn.disabled = false; led.className = 'led';
+      (data.next_step ? `<p class="hint"><b>${h('next')}</b> ${esc(data.next_step)}</p>` : '');
+  } catch (e) { box.innerHTML = `<p class="hint">${h('checkFailed')}</p>`; }
+  btn.disabled = false; restoreLed();
 }
 
 // ---- one-time setup from the phone ---------------------------------------------------------
@@ -320,49 +525,50 @@ async function mountLogin(block) {
   const {status, data} = await api(`/api/login/${encodeURIComponent(adapter)}`);
   if (status !== 200) { box.innerHTML = `<code>${esc(data.hint || data.message)}</code>`; return; }
   box.innerHTML = data.fields.map(f => `<label class="field"><span>${esc(f.label)}</span><input name="${esc(f.name)}" type="${f.secret?'password':'text'}" value="${esc(f.default||'')}" autocomplete="${f.secret?'current-password':'off'}" autocapitalize="off"></label>`).join('') +
-    `<button class="key login-send" style="width:100%">Log in</button>`;
+    `<button class="key login-send" style="width:100%">${h('logIn')}</button>`;
   box.querySelector('.login-send').onclick = async (ev) => {
     const values = {}; box.querySelectorAll('input').forEach(i => values[i.name] = i.value);
-    ev.target.disabled = true; led.className = 'led busy'; showToast('Logging in…');
+    ev.target.disabled = true; led.className = 'led busy'; showToast(t('loggingIn'));
     const {data: res} = await api(`/api/login/${encodeURIComponent(adapter)}`, {method:'POST', body: JSON.stringify({values})});
     ev.target.disabled = false; led.className = 'led';
-    showToast(res.message || (res.ok ? 'done' : 'failed'), res.ok ? 'ok' : 'err');
-    if (res.ok) { box.querySelectorAll('input[type=password]').forEach(i => i.value = ''); setTimeout(() => openDevice(state.device.id), 800); }
+    showToast(res.message || (res.ok ? t('done') : t('failed')), res.ok ? 'ok' : 'err');
+    if (res.ok) { box.querySelectorAll('input[type=password]').forEach(i => i.value = ''); setTimeout(() => state.device && openDevice(state.device.id), 800); }
   };
 }
 async function startPairing(btn) {
   const adapter = btn.dataset.pairStart, block = btn.closest('.setup-block'), ui = block.querySelector('.pair-ui'), msg = block.querySelector('.pair-msg');
+  const devId = state.device.id;
   btn.disabled = true; led.className = 'led busy';
-  const {data} = await api(`/api/devices/${encodeURIComponent(state.device.id)}/pair`, {method:'POST', body: JSON.stringify({adapter})});
+  const {data} = await api(devUrl(devId, 'pair'), {method:'POST', body: JSON.stringify({adapter})});
   btn.disabled = false;
   ui.classList.remove('hidden'); msg.textContent = data.message || data.state;
-  if (data.state === 'done') { led.className = 'led'; showToast('Paired', 'ok'); setTimeout(() => openDevice(state.device.id), 800); return; }
+  if (data.state === 'done') { led.className = 'led'; showToast(t('paired'), 'ok'); setTimeout(() => state.device && openDevice(devId), 800); return; }
   const pinInput = block.querySelector('.pin'), sendBtn = block.querySelector('.pin-send');
   if (data.state !== 'waiting_pin') { pinInput.classList.add('hidden'); sendBtn.classList.add('hidden'); } else { pinInput.focus(); }
   sendBtn.onclick = async () => {
-    const {data: r} = await api(`/api/devices/${encodeURIComponent(state.device.id)}/pair`, {method:'POST', body: JSON.stringify({pin: pinInput.value.trim()})});
+    const {data: r} = await api(devUrl(devId, 'pair'), {method:'POST', body: JSON.stringify({pin: pinInput.value.trim()})});
     msg.textContent = r.message || r.state; showToast(r.message || r.state, r.ok ? 'ok' : 'err');
-    if (r.ok) setTimeout(() => openDevice(state.device.id), 800);
+    if (r.ok) setTimeout(() => state.device && openDevice(devId), 800);
   };
   // poll until done / error (button-press and popup flows finish without a code)
   const poll = setInterval(async () => {
-    if (state.view !== 'remote') { clearInterval(poll); return; }
-    const {data: s} = await api(`/api/devices/${encodeURIComponent(state.device.id)}/pair`);
+    if (state.view !== 'remote' || !state.device || state.device.id !== devId) { clearInterval(poll); return; }
+    let s; try { s = (await api(devUrl(devId, 'pair'))).data; } catch (e) { clearInterval(poll); return; }
     msg.textContent = s.message || s.state;
-    if (['done','error','cancelled','none'].includes(s.state)) { clearInterval(poll); led.className = 'led'; showToast(s.message || s.state, s.state === 'done' ? 'ok' : 'err'); if (s.state === 'done') setTimeout(() => openDevice(state.device.id), 800); }
+    if (['done','error','cancelled','none'].includes(s.state)) { clearInterval(poll); led.className = 'led'; showToast(s.message || s.state, s.state === 'done' ? 'ok' : 'err'); if (s.state === 'done') setTimeout(() => state.device && openDevice(devId), 800); }
   }, 2000);
 }
-function key(label, act, icon, cls='') {
+function key(labelKey, act, icon, cls='') {
   if (!act) return `<span></span>`;
-  return `<button class="key ${cls}" data-act="${act}" aria-label="${label}">${icon}</button>`;
+  return `<button class="key ${cls}" data-act="${act}" aria-label="${h(labelKey)}">${icon}</button>`;
 }
-function rocker(lbl, upAct, downAct) {
-  return `<div class="rocker"><button data-act="${upAct}" aria-label="${lbl} up">+</button><span class="lbl">${lbl}</span><button data-act="${downAct}" aria-label="${lbl} down">−</button></div>`;
+function rocker(lblKey, upKey, downKey, upAct, downAct) {
+  return `<div class="rocker"><button data-act="${upAct}" aria-label="${h(upKey)}">+</button><span class="lbl">${h(lblKey)}</span><button data-act="${downAct}" aria-label="${h(downKey)}">−</button></div>`;
 }
-function volSlider() { return `<div class="rocker" style="padding:10px 0;justify-content:center"><input id="vol" type="range" min="0" max="100" value="${state.status?.data?.volume ?? 20}" orient="vertical" style="writing-mode:vertical-lr;direction:rtl;height:150px;margin:auto"></div>`; }
+function volSlider() { return `<div class="rocker" style="padding:10px 0;justify-content:center"><input id="vol" type="range" min="0" max="100" value="${esc(state.status?.data?.volume ?? 20)}" aria-label="${h('volume')}" orient="vertical" style="writing-mode:vertical-lr;direction:rtl;height:150px;margin:auto"></div>`; }
 function genericKey(a) {
   const needsArgs = (a.args||[]).some(x => x.required);
-  return `<button class="key ${a.confirm?'danger':''} ${a.name.length>14?'wide':''}" data-act="${esc(a.name)}" ${needsArgs?'data-ask="1"':''} title="${esc(a.description)}">${esc(a.name.replace(/_/g,' '))}${a.confirm?'<small>confirm</small>':''}</button>`;
+  return `<button class="key ${a.confirm?'danger':''} ${a.name.length>14?'wide':''}" data-act="${esc(a.name)}" ${needsArgs?'data-ask="1"':''} title="${esc(a.description)}">${esc(a.name.replace(/_/g,' '))}${a.confirm?`<small>${h('confirmBadge')}</small>`:''}</button>`;
 }
 function powerIsOn() {
   const s = (state.status && state.status.data) || {};
@@ -371,6 +577,19 @@ function powerIsOn() {
   if (typeof p === 'boolean') return p;
   return !/standby|off|unknown/i.test(String(p));
 }
+
+// A key press gives its feedback at once and is queued; presses are sent strictly in order and
+// never wait for a status request. One status refresh follows 1500 ms after the LAST press.
+let sendChain = Promise.resolve(), pending = 0, refreshTimer = null;
+function enqueue(job) {
+  pending++; led.className = 'led busy';
+  sendChain = sendChain.then(job).catch(() => {}).then(() => { pending--; if (!pending) restoreLed(); });
+  return sendChain;
+}
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => { if (!pending) refreshStatus(); }, 1500);
+}
 async function press(el) {
   let act = el.dataset.act; let args = el.dataset.args ? [el.dataset.args] : [];
   const acts = actions();
@@ -378,69 +597,132 @@ async function press(el) {
     // An off TV cannot receive a toggle key; "on" knows how to wake it (network standby or Wake-on-LAN).
     const on = powerIsOn();
     act = on === false ? (acts.has('on') ? 'on' : 'power') : on === true ? (acts.has('off') ? 'off' : 'power') : (acts.has('power') ? 'power' : acts.has('on') ? 'on' : 'off');
-    if (act === 'on') { showToast('Waking up… a TV in deep standby needs 15-30 s'); setTimeout(refreshStatus, 20000); }
+    if (act === 'on') { showToast(t('wakeToast'), '', 4000); setTimeout(refreshStatus, 20000); }
   }
   const spec = acts.get(act);
   if (el.dataset.ask && spec) {
-    const v = await ask(`${act.replace(/_/g,' ')}`, spec.args.map(a => `${a.name}${a.description?': '+a.description:''}`).join('\n'));
+    const v = await ask(act.replace(/_/g,' '), (spec.args || []).map(a => `${a.name}${a.description?': '+a.description:''}`).join('\n'));
     if (v === null) return; args = v.split(/\s+/).filter(Boolean);
   }
   el.classList.add('pressed'); setTimeout(() => el.classList.remove('pressed'), 120); buzz();
-  await send(act, args, spec?.confirm);
+  send(act, args, !el.closest('.grid, .apps'));
 }
-async function send(act, args, confirm=false, confirmed=false) {
-  led.className = 'led busy';
-  const body = {action:act, args, confirmed};
-  const {status, data} = await api(`/api/devices/${encodeURIComponent(state.device.id)}/do`, {method:'POST', body:JSON.stringify(body)});
-  if (status === 409 && data.needs_confirmation) {
-    led.className = 'led';
-    const ok = await confirmDlg(act, args);
-    if (ok) return send(act, args, true, true);
-    return;
-  }
-  if (data.ok) { showToast(data.message || 'done', 'ok'); if (data.data && Object.keys(data.data).length) applyStatus({ok:true, data:data.data}); else refreshStatus(); }
-  else { showToast((data.message || 'failed') + (data.hint ? ' — ' + data.hint : ''), 'err'); led.className = 'led'; }
+function send(act, args, quiet=false) {
+  const devId = state.device.id;
+  return enqueue(async () => {
+    let confirmed = false, r;
+    for (;;) {
+      try { r = await api(devUrl(devId, 'do'), {method:'POST', body: JSON.stringify({action: act, args, confirmed})}); } catch (e) { return; }
+      if (r.status === 409 && r.data.needs_confirmation && !confirmed) {
+        if (!await confirmDlg(act, args, devId)) return;
+        confirmed = true; continue;
+      }
+      break;
+    }
+    const data = r.data;
+    if (!state.device || state.device.id !== devId) return;          // user left the remote meanwhile
+    if (data.ok) {
+      if (!quiet) showToast(data.message || t('done'), 'ok');
+      if (data.data && Object.keys(data.data).length) { applyStatus({ok:true, data:data.data}); if (pending === 1) clearTimeout(refreshTimer); }
+      else scheduleRefresh();
+    } else showToast((data.message || t('failed')) + (data.hint ? ' — ' + data.hint : ''), 'err');
+  });
 }
 async function refreshStatus() {
-  if (state.view !== 'remote' || !actions().has('status')) { led.className = 'led'; return; }
-  try { const {data} = await api(`/api/devices/${encodeURIComponent(state.device.id)}/status`); applyStatus(data); }
-  catch (e) { led.className = 'led'; }
+  if (state.view !== 'remote' || !state.device || !actions().has('status')) { restoreLed(); return; }
+  const devId = state.device.id;
+  try { const {data} = await api(devUrl(devId, 'status')); if (state.device && state.device.id === devId) applyStatus(data); }
+  catch (e) { restoreLed(); }
 }
+function ledClass(s) {
+  const power = s.power ?? s.on ?? s.state ?? s.reachable;
+  if (power === undefined) return 'led';
+  const isOn = power === true || power === 'on' || (typeof power === 'string' && /play|on|portal|running/i.test(power) && !/standby|off/i.test(power));
+  return 'led ' + (isOn ? 'on' : 'standby');
+}
+function restoreLed() { if (pending) return; led.className = state.view === 'remote' && state.status ? ledClass(state.status.data || {}) : 'led'; }
 function applyStatus(res) {
   // a key press often returns partial state (volume only): keep what we knew about power/app
   const s = {...((state.status && state.status.data) || {}), ...(res.data || {})};
   state.status = {ok: res.ok, message: res.message, data: s}; const el = $('#status'); if (!el) return;
   const power = s.power ?? s.on ?? s.state ?? s.reachable;
-  const isOn = power === true || power === 'on' || (typeof power === 'string' && /play|on|portal|running/i.test(power) && !/standby|off/i.test(power));
-  led.className = 'led ' + (power === undefined ? '' : isOn ? 'on' : 'standby');
+  if (!pending) led.className = ledClass(s);
   const bits = [];
-  if (power !== undefined) bits.push(`<span>power <b>${esc(typeof power==='boolean' ? (power?'on':'off') : power)}</b></span>`);
-  if (s.tv_state) bits.push(`<span>screen <b>${esc(s.tv_state)}</b></span>`);
-  if (s.app) bits.push(`<span>app <b>${esc(s.app)}</b></span>`);
-  if (s.volume !== undefined && s.volume !== null) bits.push(`<span>volume <b>${esc(s.volume)}</b>${s.muted?' muted':''}</span>`);
-  if (s.player_state || s.media_state) bits.push(`<span>media <b>${esc(s.player_state || s.media_state)}</b></span>`);
-  if (s.battery !== undefined) bits.push(`<span>battery <b>${esc(s.battery)}%</b></span>`);
+  if (power !== undefined) bits.push(`<span>${h('sPower')} <b>${esc(typeof power==='boolean' ? t(power?'vOn':'vOff') : power)}</b></span>`);
+  if (s.tv_state) bits.push(`<span>${h('sScreen')} <b>${esc(s.tv_state)}</b></span>`);
+  if (s.app) bits.push(`<span>${h('sApp')} <b>${esc(s.app)}</b></span>`);
+  if (s.volume !== undefined && s.volume !== null) bits.push(`<span>${h('sVolume')} <b>${esc(s.volume)}</b>${s.muted ? ' ' + h('sMuted') : ''}</span>`);
+  if (s.player_state || s.media_state) bits.push(`<span>${h('sMedia')} <b>${esc(s.player_state || s.media_state)}</b></span>`);
+  if (s.battery !== undefined) bits.push(`<span>${h('sBattery')} <b>${esc(s.battery)}%</b></span>`);
   el.innerHTML = bits.join('') || `<span>${esc(res.message || '')}</span>`;
   const slider = $('#vol'); if (slider && s.volume !== undefined) slider.value = s.volume;
 }
 
 // ---- dialogs -----------------------------------------------------------------------
-function confirmDlg(act, args) {
+// modal(html, setup): shows html in the dialog with a close button; setup(finish, dlg) wires the
+// buttons and calls finish(value). Escape, the close button and a tap on the backdrop give null.
+function modal(html, setup) {
   return new Promise(res => {
-    dlg.innerHTML = `<h2>Confirm ${esc(act)}</h2><p>This action is marked as needing confirmation.</p><code>${esc(state.device.id)} ${esc(act)} ${esc(args.join(' '))}</code><div class="dlg-actions"><button id="no">Cancel</button><button class="go danger" id="yes">Run ${esc(act)}</button></div>`;
-    dlg.showModal(); $('#no').onclick = () => { dlg.close(); res(false); }; $('#yes').onclick = () => { dlg.close(); res(true); };
+    let done = false;
+    const finish = v => { if (done) return; done = true; if (dlg.open) dlg.close(); res(v); };
+    dlg.innerHTML = `<button class="dlg-x" aria-label="${h('close')}">×</button>` + html;
+    dlg.onclose = () => { if (!dlg.open) finish(null); };
+    dlg.onclick = e => {                      // a tap outside the box (the backdrop) closes it
+      const b = dlg.getBoundingClientRect();
+      if (e.target === dlg && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) finish(null);
+    };
+    dlg.querySelector('.dlg-x').onclick = () => finish(null);
+    setup(finish, dlg);
+    if (!dlg.open) dlg.showModal();
   });
+}
+async function confirmBox({title, text, code, ok, danger}) {
+  const r = await modal(`<h2>${esc(title)}</h2><p>${esc(text)}</p>${code ? `<code>${esc(code)}</code>` : ''}<div class="dlg-actions"><button data-r="no">${h('cancel')}</button><button class="go ${danger?'danger':''}" data-r="yes">${esc(ok)}</button></div>`,
+    (finish, d) => d.querySelectorAll('[data-r]').forEach(b => b.onclick = () => finish(b.dataset.r === 'yes')));
+  return r === true;
+}
+function confirmDlg(act, args, devId) {
+  return confirmBox({title: t('confirmTitle', {act}), text: t('confirmText'), code: `${devId} ${act} ${args.join(' ')}`.trim(), ok: t('runAct', {act}), danger: true});
 }
 function ask(title, hint) {
-  return new Promise(res => {
-    dlg.innerHTML = `<h2>${esc(title)}</h2><p style="white-space:pre-line">${esc(hint)}</p><input id="val" autocomplete="off" autocapitalize="off"><div class="dlg-actions"><button id="no">Cancel</button><button class="go" id="yes">Send</button></div>`;
-    dlg.showModal(); const inp = $('#val'); inp.focus();
-    $('#no').onclick = () => { dlg.close(); res(null); }; $('#yes').onclick = () => { dlg.close(); res(inp.value); };
-    inp.onkeydown = e => { if (e.key === 'Enter') $('#yes').click(); };
-  });
+  return modal(`<h2>${esc(title)}</h2><p style="white-space:pre-line">${esc(hint)}</p><input id="val" autocomplete="off" autocapitalize="off" aria-label="${esc(title)}"><div class="dlg-actions"><button data-r="no">${h('cancel')}</button><button class="go" data-r="yes">${h('send')}</button></div>`,
+    (finish, d) => {
+      const inp = d.querySelector('#val');
+      d.querySelector('[data-r=no]').onclick = () => finish(null);
+      d.querySelector('[data-r=yes]').onclick = () => finish(inp.value);
+      inp.onkeydown = e => { if (e.key === 'Enter') finish(inp.value); };
+      setTimeout(() => inp.focus(), 0);
+    });
 }
 
-loadDevices().catch(() => { main.innerHTML = `<div class="empty"><b>Cannot reach the remote server</b>Is <code>rce serve</code> running on the PC, and is the phone on the same Wi-Fi?</div>`; led.className='led'; });
+// ---- edit a device -----------------------------------------------------------------
+async function editDevice() {
+  const d = state.device; if (!d) return;
+  const rooms = [...new Set(state.devices.map(x => x.room).filter(Boolean))].sort((a, b) => a.localeCompare(b, lang));
+  const r = await modal(`<h2>${h('editTitle')}</h2>
+    <label class="field"><span>${h('fName')}</span><input id="e-name" maxlength="40" autocomplete="off" value="${esc(d.name)}"><small>${h('fNameHint')}</small></label>
+    <label class="field"><span>${h('fRoom')}</span><input id="e-room" maxlength="40" autocomplete="off" list="e-rooms" placeholder="${h('fRoomPh')}" value="${esc(d.room || '')}"></label>
+    <datalist id="e-rooms">${rooms.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+    <label class="toggle"><input type="checkbox" id="e-fav" ${d.favorite ? 'checked' : ''}><span>${h('fFav')}</span></label>
+    <label class="toggle"><input type="checkbox" id="e-hide" ${d.hidden ? 'checked' : ''}><span>${h('fHide')}</span></label>
+    <div class="dlg-actions" style="margin-top:12px"><button data-r="no">${h('cancel')}</button><button class="go" data-r="yes">${h('save')}</button></div>`,
+    (finish, dd) => {
+      dd.querySelector('[data-r=no]').onclick = () => finish(null);
+      dd.querySelector('[data-r=yes]').onclick = () => finish({name: dd.querySelector('#e-name').value.trim(), room: dd.querySelector('#e-room').value.trim(),
+        favorite: dd.querySelector('#e-fav').checked, hidden: dd.querySelector('#e-hide').checked});
+    });
+  if (!r) return;
+  const body = {room: r.room, favorite: r.favorite, hidden: r.hidden};
+  if (r.name !== d.name) body.name = r.name;            // empty = back to the automatic name
+  let res;
+  try { res = (await api(devUrl(d.id, 'meta'), {method:'POST', body: JSON.stringify(body)})).data; } catch (e) { return; }
+  if (!res.ok || !res.device) { showToast(res.message || t('saveFailed'), 'err'); return; }
+  Object.assign(d, res.device);
+  const i = state.devices.findIndex(x => x.id === d.id); if (i >= 0) state.devices[i] = d;
+  setHeader(); showToast(t('saved'), 'ok');
+}
+
+loadDevices().catch(() => { main.innerHTML = `<div class="empty"><b>${h('unreachable')}</b>${h('unreachableHint')}</div>`; led.className='led'; });
 })();
 </script>
 </body>

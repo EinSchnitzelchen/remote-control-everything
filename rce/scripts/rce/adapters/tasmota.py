@@ -10,6 +10,7 @@ from typing import Any
 
 from .base import Action, Arg, BaseAdapter, Result
 from .hue import COLOR_NAMES, WHITE_NAMES, parse_color, parse_kelvin
+from ..http import client as http_client
 
 TIMEOUT = 8
 
@@ -91,7 +92,7 @@ class Adapter(BaseAdapter):
         password = password if password is not None else self._password()
         if password:
             params.update(user="admin", password=password)
-        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+        async with http_client(plain=True, timeout=TIMEOUT) as client:
             r = await client.get(f"http://{self.device.ip}/cm", params=params)   # httpx URL-encodes
         if r.status_code == 401:
             raise PermissionError("password required")

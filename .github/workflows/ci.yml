@@ -40,7 +40,7 @@ jobs:
 
       - name: Core-only tests (what a fresh install has)
         run: |
-          "$VENV_PY" -m pytest -q
+          "$VENV_PY" -m pytest -q -n auto --dist loadgroup
 
       - name: Install every adapter extra
         id: extras
@@ -52,7 +52,7 @@ jobs:
 
       - name: Full suite with all libraries (contracts + conformance)
         run: |
-          "$VENV_PY" -m pytest -q -m "slow or not slow" -rs
+          "$VENV_PY" -m pytest -q -n auto --dist loadgroup -m "slow or not slow" -rs
 
       - name: Fail when an extra could not be installed
         if: steps.extras.outcome == 'failure'
@@ -83,4 +83,4 @@ jobs:
       - name: Which adapters does a new release break?
         run: |
           python scripts/rce.py doctor --deep --json
-          "$(python scripts/bootstrap.py --print-python)" -m pytest -q tests/test_contracts.py tests/test_conformance.py -rs
+          "$(python scripts/bootstrap.py --print-python)" -m pytest -q -n auto --dist loadgroup tests/test_contracts.py tests/test_conformance.py -rs

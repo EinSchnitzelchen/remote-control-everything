@@ -6,6 +6,7 @@ import re
 import uuid as uuidlib
 
 from .base import Action, Arg, BaseAdapter, Result
+from ..http import client as http_client
 
 # Cast receiver app ids (same table Home Assistant uses).
 APPS = {
@@ -79,7 +80,7 @@ class Adapter(BaseAdapter):
         if self.creds.get("uuid"):
             return uuidlib.UUID(self.creds["uuid"])
         import httpx
-        async with httpx.AsyncClient(timeout=4) as client:
+        async with http_client(plain=True, timeout=4) as client:
             r = await client.get(f"http://{self.device.ip}:8008/ssdp/device-desc.xml")
         m = re.search(r"uuid:([0-9a-fA-F-]{36})", r.text)
         if not m:

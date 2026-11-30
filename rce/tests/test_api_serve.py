@@ -89,6 +89,19 @@ def test_list_devices_live_ping_updates_alive(inventory, make_device, fake_regis
     assert devices["tv"]["alive"] is False and devices["lamp"]["alive"] is True
 
 
+def test_list_shows_the_live_state_not_the_scan_forecast(inventory, make_device, fake_registry, fake_keyring, monkeypatch):
+    """Seen on a real switch: logged in days ago, still listed as 'login first'."""
+    monkeypatch.setattr(FakeTv, "needs_login", True)
+    monkeypatch.setattr(FakeTv, "login_key", "faketv")
+    inventory.merge(make_device(id="sw", name="Switch", device_class="ewelink", label="Switch", adapter="faketv",
+                                adapters=["faketv"], controllable="login"))
+    inventory.mark_seen(["sw"])
+    assert api.list_devices(inventory)[0]["state"] == "needs_login"
+    fake_keyring["faketv"] = {"token": "x"}
+    listed = api.list_devices(inventory)[0]
+    assert listed["state"] == "ready" and listed["controllable"] == "login" and listed["via"] == "faketv"
+
+
 def test_capabilities_marks_ready(inventory, tv):
     report = api.capabilities(tv, inventory)
     assert report["adapters"][0]["ready"] is True
@@ -217,3 +230,18 @@ def test_autostart_paths_are_user_level(monkeypatch, tmp_path):
     assert "serve" in target.read_text(encoding="utf-8")
     res = serve.uninstall_autostart()
     assert res["ok"] and not target.exists()
+
+
+def test_qr_page_is_served_to_this_computer_only(server, monkeypatch):
+    from rce import serve
+    monkeypatch.setattr(serve, "remote_urls", lambda cfg: ["http://192.0.2.7:8765/?token=secret-token"])
+    status, raw = _req(server, "GET", "/qr", token=None)            # the test client is 127.0.0.1
+    assert status == 200 and b"<svg" in raw and b"192.0.2.7" in raw
+    monkeypatch.setattr(serve.RemoteHandler, "client_address", ("192.0.2.50", 5555), raising=False)
+    # a handler instance sets client_address itself, so emulate a LAN client through the check directly
+    handler = serve.RemoteHandler.__new__(serve.RemoteHandler)
+    handler.client_address = ("192.0.2.50", 5555)
+    handler.path, handler.cfg, sent = "/qr", {"token": "secret-token", "port": 0}, []
+    handler._send = lambda status, payload, content_type="application/json": sent.append((status, payload))
+    handler.do_GET()
+    assert sent[0][0] == 403 and "secret-token" not in str(sent[0][1])

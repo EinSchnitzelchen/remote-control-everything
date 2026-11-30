@@ -69,7 +69,7 @@ def ensure_venv(quiet: bool = False) -> Path:
     req = SCRIPTS / "requirements-core.txt"
     if not marker.exists() or marker.stat().st_mtime < req.stat().st_mtime:
         if not quiet:
-            _log("installing core packages (zeroconf, httpx, rich, netaddr, keyring, wakeonlan)")
+            _log("installing core packages (zeroconf, httpx, rich, netaddr, keyring, wakeonlan, segno)")
         pip_install(["-r", str(req)])
         marker.write_text("ok")
     return py
@@ -126,10 +126,26 @@ def explain_pip_failure(output: str) -> str | None:
     return None
 
 
+def _uv() -> str | None:
+    """Path of the `uv` installer when present. It resolves and installs several times faster than pip;
+    pip stays the fallback and the reference. RCE_NO_UV=1 switches it off."""
+    if os.environ.get("RCE_NO_UV") == "1":
+        return None
+    import shutil
+    return shutil.which("uv")
+
+
 def pip_install(args: list[str]) -> None:
-    cmd = [str(venv_python()), "-m", "pip", "install", "--disable-pip-version-check", "-q", "--prefer-binary", *args]
-    if os.environ.get("RCE_PIN") == "tested":
-        cmd += ["-c", str(SCRIPTS / "constraints-tested.txt")]
+    constraints = ["-c", str(SCRIPTS / "constraints-tested.txt")] if os.environ.get("RCE_PIN") == "tested" else []
+    uv = _uv()
+    if uv:
+        res = subprocess.run([uv, "pip", "install", "--python", str(venv_python()), "-q", *args, *constraints],
+                             capture_output=True, text=True)
+        if res.returncode == 0:
+            return
+        _log("uv could not install this; trying pip")
+    cmd = [str(venv_python()), "-m", "pip", "install", "--disable-pip-version-check", "-q", "--prefer-binary",
+           *args, *constraints]
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
         output = (res.stderr or "") + (res.stdout or "")
@@ -158,6 +174,49 @@ def install_extra(name: str) -> bool:
     pip_install(args)
     marker.write_text("ok")
     return True
+
+
+def install_extras(names: list[str]) -> tuple[list[str], list[dict]]:
+    """Install several extras. Ordinary requirement files go into ONE resolver run (faster, and the
+    libraries are resolved against each other); `# no-deps` files are installed one by one. If the
+    combined run fails, each extra is tried alone so one bad package does not block the rest.
+    Returns (installed, failed) with failed = [{"extra", "message", "detail", "hint"}]."""
+    done: list[str] = []
+    failed: list[dict] = []
+    todo, combined = [], []
+    for name in dict.fromkeys(names):
+        req = SCRIPTS / f"requirements-{name}.txt"
+        if not req.exists():
+            failed.append({"extra": name, "message": f"no requirements-{name}.txt", "detail": "", "hint": None})
+            continue
+        marker = VENV / f".extra-{name}"
+        if marker.exists() and marker.stat().st_mtime >= req.stat().st_mtime and not os.environ.get("RCE_UNPINNED"):
+            done.append(name)
+            continue
+        todo.append(name)
+        if not req.read_text(encoding="utf-8").lstrip().startswith("# no-deps") and not os.environ.get("RCE_UNPINNED"):
+            combined.append(name)
+    if len(combined) > 1:
+        _log("installing packages for: " + ", ".join(combined))
+        args: list[str] = []
+        for name in combined:
+            args += ["-r", str(SCRIPTS / f"requirements-{name}.txt")]
+        try:
+            pip_install(args)
+            for name in combined:
+                (VENV / f".extra-{name}").write_text("ok")
+                done.append(name)
+            todo = [n for n in todo if n not in combined]
+        except InstallError:
+            _log("combined install failed; installing one by one")
+    for name in todo:
+        try:
+            install_extra(name)
+            done.append(name)
+        except InstallError as exc:
+            failed.append({"extra": name, "message": str(exc).splitlines()[0],
+                           "detail": "\n".join(str(exc).splitlines()[-3:]), "hint": exc.hint})
+    return done, failed
 
 
 def available_extras() -> list[str]:

@@ -63,7 +63,10 @@ async def run(ctx, hosts: dict[str, Host], budget: float = 5.0) -> None:
         await browser.async_cancel()
 
         infos = [(stype, name, AsyncServiceInfo(stype, name)) for stype, name in found]
-        await asyncio.gather(*(i.async_request(aiozc.zeroconf, 1500) for _, _, i in infos),
+        # QM: multicast answers reach every mDNS listener on this computer (see adapters/ewelink.py)
+        from zeroconf import DNSQuestionType
+        await asyncio.gather(*(i.async_request(aiozc.zeroconf, 1500, question_type=DNSQuestionType.QM)
+                               for _, _, i in infos),
                              return_exceptions=True)
         for stype, name, info in infos:
             try:

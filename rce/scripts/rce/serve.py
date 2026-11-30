@@ -23,6 +23,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -33,6 +34,8 @@ from . import api
 from .inventory import RCE_HOME, Inventory, ensure_home, restrict_permissions
 
 WEB_DIR = Path(__file__).parent / "web"
+STATIC_FILES = {"manifest.webmanifest": "application/manifest+json", "icon.svg": "image/svg+xml",
+                "icon-192.png": "image/png", "icon-512.png": "image/png", "apple-touch-icon.png": "image/png"}
 CONFIG_FILE = RCE_HOME / "serve.json"
 LOG_FILE = RCE_HOME / "serve.log"
 DEFAULT_PORT = 8765
@@ -86,7 +89,9 @@ def remote_urls(cfg: dict[str, Any]) -> list[str]:
 class RemoteHandler(BaseHTTPRequestHandler):
     server_version = "rce/0.1"
     cfg: dict[str, Any] = {}
-    lock = threading.Lock()          # adapters are not designed for parallel use on one device
+    lock = threading.Lock()          # serialises scans, pairing and logins (rare, heavy)
+    runtime = None                   # rce.runtime.Runtime: per-device workers for actions and status
+    _list_cache: tuple[float, Any] | None = None
 
     # -- helpers --
     def _send(self, status: int, payload: Any, content_type: str = "application/json; charset=utf-8") -> None:
@@ -122,6 +127,12 @@ class RemoteHandler(BaseHTTPRequestHandler):
             self._send(404, {"ok": False, "message": f"unknown device '{dev_id}'"})
         return dev
 
+    def _run_action(self, dev, inv, action: str, args: list[str], adapter: str | None = None,
+                    confirmed: bool = False) -> dict[str, Any]:
+        """One action through the shared code path (used by /do and by scenes)."""
+        payload, _ = api.run_action(dev, inv, action, args, adapter, confirmed=confirmed, runtime=self.runtime)
+        return payload
+
     # -- routes --
     def do_GET(self) -> None:
         url = urlparse(self.path)
@@ -134,6 +145,33 @@ class RemoteHandler(BaseHTTPRequestHandler):
         if parts == ["api", "health"]:
             self._send(200, {"ok": True, "version": self.server_version})
             return
+        if parts == ["qr"]:
+            # The code carries the access token: show it only to a browser on this computer.
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                self._send(403, {"ok": False, "message": "open this page on the computer that runs rce"})
+                return
+            urls = remote_urls(self.cfg)
+            try:
+                from . import qr
+                image = qr.svg(urls[0], scale=7) if urls else ""
+            except Exception:
+                image = ""
+            page = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                    "<title>rce remote - link for your phone</title>"
+                    "<body style='margin:0;min-height:100vh;display:grid;place-items:center;background:#15171c;"
+                    "color:#e9e6dd;font-family:system-ui,sans-serif;text-align:center'><div>"
+                    "<h1 style='font-size:22px'>Scan with your phone</h1>"
+                    "<p style='color:#9a9b93'>Phone and this computer must be in the same Wi-Fi.</p>"
+                    f"<div style='background:#fff;padding:16px;border-radius:16px;display:inline-block'>{image}</div>"
+                    f"<p style='color:#9a9b93;font-size:13px;word-break:break-all;max-width:420px;margin:16px auto'>"
+                    f"{urls[0] if urls else 'no network address found'}</p></div></body>")
+            self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+            return
+        if len(parts) == 1 and parts[0] in STATIC_FILES:          # manifest and icons, no token needed
+            path = WEB_DIR / parts[0]
+            if path.exists():
+                self._send(200, path.read_bytes(), STATIC_FILES[parts[0]])
+                return
         if parts[0] != "api":
             self._send(404, {"ok": False, "message": "not found"})
             return
@@ -141,10 +179,18 @@ class RemoteHandler(BaseHTTPRequestHandler):
             self._send(401, {"ok": False, "message": "missing or wrong token"})
             return
         inv = Inventory()
+        if parts == ["api", "scenes"]:
+            from . import scenes
+            self._send(200, {"scenes": scenes.list_scenes()})
+            return
         if parts == ["api", "devices"]:
             live = (query.get("live") or ["1"])[0] != "0"
-            with self.lock:
-                devices = api.list_devices(inv, live=live)
+            cached = RemoteHandler._list_cache
+            if live and cached and time.monotonic() - cached[0] < 4:
+                live = False                      # the ping round is at most a few seconds old
+            devices = api.list_devices(inv, live=live)
+            if live:
+                RemoteHandler._list_cache = (time.monotonic(), None)
             self._send(200, {"devices": devices, "last_scan": inv.meta.get("last_scan"),
                              "network": inv.meta.get("network")})
             return
@@ -170,12 +216,11 @@ class RemoteHandler(BaseHTTPRequestHandler):
                 return
             if parts[3] == "diagnose":
                 from . import diagnose
-                with self.lock:
-                    self._send(200, diagnose.diagnose(dev, inv, (query.get("adapter") or [None])[0]))
+                self._send(200, diagnose.diagnose(dev, inv, (query.get("adapter") or [None])[0],
+                                                  runtime=self.runtime))
                 return
             if parts[3] == "status":
-                with self.lock:
-                    self._send(200, api.status(dev, inv, (query.get("adapter") or [None])[0]))
+                self._send(200, api.status(dev, inv, (query.get("adapter") or [None])[0], runtime=self.runtime))
                 return
         self._send(404, {"ok": False, "message": "not found"})
 
@@ -196,6 +241,29 @@ class RemoteHandler(BaseHTTPRequestHandler):
             with self.lock:
                 _, meta = scan(use_fritz=True, probe_ports=True)
             self._send(200, {"devices": api.list_devices(Inventory()), "meta": meta})
+            return
+        if parts == ["api", "scenes"]:
+            from . import scenes
+            res = scenes.save(body.get("name"), body.get("steps") or [], Inventory(), scene_id=body.get("id"))
+            self._send(200 if res.get("ok") else 400, res)
+            return
+        if len(parts) == 4 and parts[1] == "scenes" and parts[3] in ("run", "delete"):
+            from . import scenes
+            if parts[3] == "delete":
+                res = scenes.delete(parts[2])
+            else:
+                inv = Inventory()
+                res = scenes.run(parts[2], inv, lambda dev, action, args: self._run_action(dev, inv, action, args))
+            self._send(200 if res.get("ok") else 400, res)
+            return
+        if len(parts) == 4 and parts[1] == "devices" and parts[3] == "meta":
+            from . import userdata
+            inv = Inventory()
+            dev = self._device(inv, parts[2])
+            if dev is None:
+                return
+            res = userdata.set_meta(inv, dev, body)
+            self._send(200 if res.get("ok") else 400, res)
             return
         if len(parts) == 3 and parts[1] == "login":
             values = body.get("values") or {}
@@ -231,9 +299,8 @@ class RemoteHandler(BaseHTTPRequestHandler):
                 self._send(400, {"ok": False, "message": "action required"})
                 return
             args = [str(a) for a in (body.get("args") or [])]
-            with self.lock:
-                payload, code = api.run_action(dev, inv, action, args, body.get("adapter"),
-                                               confirmed=bool(body.get("confirmed")))
+            payload, code = api.run_action(dev, inv, action, args, body.get("adapter"),
+                                           confirmed=bool(body.get("confirmed")), runtime=self.runtime)
             status = 200 if code == 0 else 409 if code == 6 else 400
             self._send(status, payload)
             return
@@ -242,7 +309,11 @@ class RemoteHandler(BaseHTTPRequestHandler):
 
 # ---- server -----------------------------------------------------------------------------
 def make_server(cfg: dict[str, Any]) -> ThreadingHTTPServer:
+    from .runtime import Runtime
     RemoteHandler.cfg = cfg
+    if RemoteHandler.runtime is not None:
+        RemoteHandler.runtime.close()
+    RemoteHandler.runtime = Runtime()
     httpd = ThreadingHTTPServer((cfg.get("host", "0.0.0.0"), int(cfg.get("port", DEFAULT_PORT))), RemoteHandler)
     httpd.daemon_threads = True
     return httpd

@@ -23,7 +23,7 @@ def isolate(monkeypatch, tmp_path):
         def __init__(self, *args, **kwargs):
             pass
 
-        async def async_request(self, zeroconf, timeout):
+        async def async_request(self, zeroconf, timeout, question_type=None):
             await asyncio.sleep(0.05)
             return False
 

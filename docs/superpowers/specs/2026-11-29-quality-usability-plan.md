@@ -140,6 +140,12 @@ einschieben.
   (verified / replay / simulated / mock), `rce report`; A3 Simulatoren für Vestel (Mitschnitte),
   Shelly, Tasmota, eWeLink, UPnP-Renderer (aus Herstellerdokumentation); A5 `rce probe`,
   troubleshooting.md, `rce adapter scaffold`.
-- **Offen:** Paket 3 (B1 Onboarding, B3 Tempo, B4 Handy-Komfort), C1 Evals, C2 Sicherheit der
-  Handy-Fernbedienung, A6 Home-Assistant-Brücke. Der Standard-Testlauf dauert inzwischen knapp
-  neun Minuten; Parallelisierung gehört zu B3.
+- **Paket 3 (Einrichtung und Tempo): erledigt am 30.11.2026.** B1 `rce onboard`, uv-Installation,
+  Vorab-Checks (preflight); B3 Laufzeit mit Arbeiter pro Gerät, Dauer-Sitzungen, Status-Spur und
+  -Cache, gemeinsamer TLS-Kontext (Taste 221 ms -> ca. 10 ms), Tests parallel (12 min -> 3 min);
+  B4 Handy: Deutsch/Englisch, Umbenennen, Räume, Favoriten, Ausblenden, Szenen, QR-Code,
+  Startbildschirm-Icon.
+- **Offen:** C1 Evals für das Skill-Verhalten, C2 Sicherheit der Handy-Fernbedienung (HTTPS),
+  A6 Home-Assistant-Brücke, Fritz!Box-Stufe (PC darf schlafen, Zugriff von außen). Nicht an
+  echter Hardware geprüft: Android-TV-Dauersitzung (Box nicht gepairt), Schalten des Sonoff,
+  Touch-Gesten und Startbildschirm-Installation am echten Handy, CI-Workflow (kein Remote).

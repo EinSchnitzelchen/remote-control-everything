@@ -20,6 +20,7 @@ import re
 import time
 from typing import Any
 
+from ..http import client as http_client
 from .base import Action, Arg, BaseAdapter, Result
 
 SERVICE = "_ewelink._tcp.local."
@@ -75,7 +76,18 @@ class Adapter(BaseAdapter):
         "zeroconf.asyncio:AsyncZeroconf.zeroconf",
         "await zeroconf.asyncio:AsyncZeroconf.async_close()",
         "zeroconf.asyncio:AsyncServiceInfo(_, _)",
-        "await zeroconf.asyncio:AsyncServiceInfo.async_request(_, _)",
+        "await zeroconf.asyncio:AsyncServiceInfo.async_request(_, _, question_type)",
+        "zeroconf:DNSQuestionType.QM",
+        "zeroconf:DNSOutgoing(_)",
+        "zeroconf:DNSOutgoing.add_question(_)",
+        "zeroconf:DNSOutgoing.packets()",
+        "zeroconf:DNSQuestion(_, _, _)",
+        "zeroconf:DNSIncoming(_)",
+        "zeroconf:DNSIncoming.answers()",
+        "zeroconf:DNSText.text",
+        "zeroconf.const:_TYPE_TXT",
+        "zeroconf.const:_CLASS_IN",
+        "zeroconf.const:_FLAGS_QR_QUERY",
         "zeroconf.asyncio:AsyncServiceInfo.properties",
     ]
 
@@ -208,7 +220,7 @@ class Adapter(BaseAdapter):
         else:
             payload["data"] = data
         try:
-            async with httpx.AsyncClient(timeout=6) as client:
+            async with http_client(plain=True, timeout=6) as client:
                 r = await client.post(f"http://{self.device.ip}:{self.port}/zeroconf/{command}", json=payload,
                                       headers={"Connection": "close"})
         except httpx.HTTPError as exc:
@@ -226,6 +238,89 @@ class Adapter(BaseAdapter):
                  404: "device id mismatch", 422: "the device rejected the parameters", 400: "malformed request"}
         return Result(False, f"device error {err}", hint=hints.get(err))
 
+    async def close(self) -> None:
+        zc, self._zc = getattr(self, "_zc", None), None
+        if zc is not None:
+            try:
+                await asyncio.wait_for(zc.async_close(), 5)
+            except Exception:
+                pass
+
+    async def _txt_direct(self, name: str, port: int = 5353, deadline: float = 2.4) -> dict | None:
+        """Ask the device itself for its TXT record: one DNS question sent straight to its mDNS port from
+        an ephemeral UDP port, so the answer comes back to exactly this socket.
+
+        Why not the usual multicast lookup: (1) a unicast answer to UDP 5353 reaches only one of the
+        programs listening there on this computer, so a second rce process (or any other mDNS software)
+        could swallow it; (2) it needs no multicast, which firewalls and Wi-Fi isolation like to block;
+        (3) it takes ~40 ms instead of 1-2 s. Measured on a real Sonoff: the device answers such a question
+        at most about once per second (mDNS rate limit), hence one retry after a second."""
+        try:
+            from zeroconf import DNSIncoming, DNSOutgoing, DNSQuestion, DNSText
+            from zeroconf.const import _CLASS_IN, _FLAGS_QR_QUERY, _TYPE_TXT
+        except ImportError:
+            return None
+        out = DNSOutgoing(_FLAGS_QR_QUERY)
+        out.add_question(DNSQuestion(name, _TYPE_TXT, _CLASS_IN))
+        packet = out.packets()[0]
+        loop = asyncio.get_running_loop()
+        found: asyncio.Future = loop.create_future()
+
+        class Proto(asyncio.DatagramProtocol):
+            def datagram_received(self, data, addr):
+                try:
+                    records = [r for r in DNSIncoming(data).answers() if isinstance(r, DNSText)]
+                except Exception:
+                    return
+                if records and not found.done():
+                    found.set_result(records[0].text)
+
+        try:
+            transport, _ = await loop.create_datagram_endpoint(Proto, local_addr=("0.0.0.0", 0))
+        except OSError:
+            return None
+        try:
+            end = loop.time() + deadline
+            for wait in (1.1, deadline):
+                transport.sendto(packet, (self.device.ip, port))
+                try:
+                    raw = await asyncio.wait_for(asyncio.shield(found), max(0.05, min(wait, end - loop.time())))
+                    break
+                except asyncio.TimeoutError:
+                    if loop.time() >= end:
+                        return None
+            else:
+                return None
+        except OSError:
+            return None
+        finally:
+            transport.close()
+        props: dict[str, str] = {}
+        i = 0
+        while i < len(raw):                      # length-prefixed "key=value" strings
+            n = raw[i]
+            key, _, value = raw[i + 1:i + 1 + n].partition(b"=")
+            props[key.decode(errors="replace")] = value.decode(errors="replace")
+            i += 1 + n
+        return props or None
+
+    def _decode_state(self, props: dict) -> dict | None:
+        raw = "".join(props.get(f"data{i}", "") for i in range(1, 5))
+        if not raw:
+            return {}
+        if str(props.get("encrypt", "false")).lower() == "true":
+            key = self._devicekey()
+            if not key:
+                return None
+            try:
+                return decrypt_data(raw, props.get("iv", ""), key)
+            except Exception:
+                return None
+        try:
+            return json.loads(raw)
+        except Exception:
+            return None
+
     async def _state(self) -> dict | None:
         """Fresh state from the device's mDNS TXT record (data1..data4, encrypted in LAN mode)."""
         try:
@@ -235,23 +330,42 @@ class Adapter(BaseAdapter):
         did = self.deviceid
         if not did:
             return None
-        try:
-            aiozc = AsyncZeroconf()
-        except Exception:                      # no usable network interface / multicast blocked
-            return None
+        if not self.device.ip.startswith("127."):          # a real device: ask it directly first
+            props = await self._txt_direct(f"eWeLink_{did}.{SERVICE}")
+            if props:
+                state = self._decode_state(props)
+                if state is not None:
+                    return state
+        own = True
+        aiozc = getattr(self, "_zc", None) if self.persistent else None
+        if aiozc is not None:
+            own = False
+        else:
+            try:
+                aiozc = AsyncZeroconf()            # ~1.5 s: binds every interface. Kept open by the server.
+            except Exception:                      # no usable network interface / multicast blocked
+                return None
+            if self.persistent:
+                self._zc, own = aiozc, False
         try:
             name = f"eWeLink_{did}.{SERVICE}"
             info = AsyncServiceInfo(SERVICE, name)
-            await asyncio.wait_for(info.async_request(aiozc.zeroconf, 2500), 6)
+            # Ask for a MULTICAST answer (QM). The default first question asks for a unicast reply (QU),
+            # and a unicast reply to UDP 5353 reaches only ONE process on this computer: with the phone
+            # remote server (or any other mDNS program) running, a second process would never see it.
+            from zeroconf import DNSQuestionType
+            await asyncio.wait_for(
+                info.async_request(aiozc.zeroconf, 3000, question_type=DNSQuestionType.QM), 6)
             props = {k.decode() if isinstance(k, bytes) else k: (v.decode() if isinstance(v, bytes) else v)
                      for k, v in (info.properties or {}).items()}
         except Exception:
             return None
         finally:
-            try:
-                await asyncio.wait_for(aiozc.async_close(), 5)
-            except Exception:
-                pass
+            if own:
+                try:
+                    await asyncio.wait_for(aiozc.async_close(), 5)
+                except Exception:
+                    pass
         if not props:
             return None
         raw = "".join(props.get(f"data{i}", "") for i in range(1, 5))
@@ -329,12 +443,17 @@ class Adapter(BaseAdapter):
             else:
                 res = await self._post("switch", {"switch": target})
             if res.ok:
-                await asyncio.sleep(0.6)
-                fresh = await self._state()
+                # error 0 is the device's acknowledgement; report the state we just set instead of asking
+                # again over mDNS (the device re-announces within a second, a fresh query costs up to 2.5 s)
                 res.message = f"switched {target}" + (f" (channel {channel})" if channel is not None else "")
-                if fresh:
-                    res.data.update(fresh if "switches" not in fresh else
-                                    {"channels": {s.get("outlet"): s.get("switch") for s in fresh["switches"]}})
+                if multi:
+                    channels = {s.get("outlet"): s.get("switch") for s in state.get("switches", [])}
+                    channels.update({o: target for o in outlets})
+                    res.data["channels"] = channels
+                    if len(channels) == 1:
+                        res.data["switch"] = target
+                else:
+                    res.data["switch"] = target
             return res
         if action == "brightness":
             if not args:

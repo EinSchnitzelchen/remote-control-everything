@@ -49,6 +49,7 @@ class Adapter(BaseAdapter):
         "await androidtvremote2:AndroidTVRemote.async_finish_pairing(_)",
         "await androidtvremote2:AndroidTVRemote.async_connect()",
         "androidtvremote2:AndroidTVRemote.disconnect()",
+        "androidtvremote2:AndroidTVRemote.keep_reconnecting()",
         "androidtvremote2:AndroidTVRemote.send_key_command(_)",
         "androidtvremote2:AndroidTVRemote.send_launch_app_command(_)",
         "androidtvremote2:AndroidTVRemote.send_text(_)",
@@ -106,12 +107,38 @@ class Adapter(BaseAdapter):
             self.inventory.save()
         return Result(True, f"paired with {name}", {"name": name, "mac": mac})
 
+    session_bound = True          # one TLS session; status and keys share it in the remote server
+
     async def _connected(self):
+        """A connected client. In the remote server (persistent) the session is kept between calls:
+        a key press then costs one small message instead of a TLS handshake."""
         if not self.is_paired():
             raise PermissionError("not paired")
+        kept = getattr(self, "_session", None)
+        if self.persistent and kept is not None:
+            return kept
         remote = self._remote()
         await remote.async_connect()
+        if self.persistent:
+            self._session = remote
+            remote.keep_reconnecting()    # the library re-opens the session if the TV drops it
+            await asyncio.sleep(0.3)      # the TV pushes power / app / volume right after connecting
         return remote
+
+    def _release(self, remote) -> None:
+        if not self.persistent:
+            remote.disconnect()
+
+    def _drop_session(self) -> None:
+        kept, self._session = getattr(self, "_session", None), None
+        if kept is not None:
+            try:
+                kept.disconnect()
+            except Exception:
+                pass
+
+    async def close(self) -> None:
+        self._drop_session()
 
     def _state(self, remote) -> dict:
         vol = remote.volume_info or {}
@@ -126,12 +153,13 @@ class Adapter(BaseAdapter):
         except Exception as exc:
             return _connect_error(exc, self.device.id)
         try:
-            await asyncio.sleep(0.5)
+            if not self.persistent:
+                await asyncio.sleep(0.5)
             return Result(True, "ok", self._state(remote))
         finally:
-            remote.disconnect()
+            self._release(remote)
 
-    async def do(self, action: str, args: list[str]) -> Result:
+    async def do(self, action: str, args: list[str], _retry: bool = False) -> Result:
         if action == "status":
             return await self.status()
         if self.action(action) is None:
@@ -148,7 +176,8 @@ class Adapter(BaseAdapter):
                 return res
             return _connect_error(exc, self.device.id)
         try:
-            await asyncio.sleep(0.3)
+            if not self.persistent:
+                await asyncio.sleep(0.3)
             if action == "on":
                 if remote.is_on:
                     return Result(True, "already on", self._state(remote))
@@ -174,10 +203,16 @@ class Adapter(BaseAdapter):
                 remote.send_key_command(NAV_KEYS[action])
             else:
                 return self.unknown_action(action)
-            await asyncio.sleep(0.8)
+            await asyncio.sleep(0.05 if self.persistent else 0.8)
             return Result(True, f"{action} sent", self._state(remote))
+        except Exception as exc:
+            # a kept session can have died (TV rebooted, Wi-Fi dropped): reconnect once, then report
+            if self.persistent and not _retry:
+                self._drop_session()
+                return await self.do(action, args, _retry=True)
+            return _connect_error(exc, self.device.id)
         finally:
-            remote.disconnect()
+            self._release(remote)
 
 
 def _connect_error(exc: Exception, device_id: str) -> Result:

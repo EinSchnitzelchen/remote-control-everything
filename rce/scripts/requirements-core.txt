@@ -5,3 +5,4 @@ rich>=13,<16
 netaddr>=1.3,<2
 keyring>=25,<26
 wakeonlan>=3,<5
+segno>=1.6,<2
