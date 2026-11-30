@@ -76,6 +76,10 @@ CLASSES: dict[str, ClassInfo] = {
     "homeassistant": ClassInfo("home_assistant", "Home Assistant", (), note="Already a controller; use its API directly."),
     "vestel": ClassInfo("vestel_tv", "Vestel-based Smart TV (Telefunken, Toshiba, JVC, Hitachi, Finlux ...)", ("vestel", "dlna", "wol")),
     "ewelink": ClassInfo("ewelink", "Sonoff / eWeLink switch", ("ewelink",), needs_login=True),
+    "blink": ClassInfo("blink", "Blink camera / Sync Module", (),
+                       note="Blink (an Amazon company) has no local API; cameras are reached through the Blink cloud only."),
+    "ring": ClassInfo("ring", "Ring doorbell / camera", (),
+                      note="Ring has no local API; devices are reached through the Ring cloud only."),
     "amazon_device": ClassInfo("amazon_echo", "Amazon Echo", (), note="No local API; Alexa devices are cloud-controlled."),
     "fire_tv_mdns": ClassInfo("fire_tv", "Amazon Fire TV", ("androidtv_adb",), needs_pairing=True),
     "vizio": ClassInfo("vizio_tv", "Vizio SmartCast TV", (), note="Vizio SmartCast API; adapter planned."),
@@ -175,7 +179,7 @@ HOSTNAME_RULES: list[tuple[str, str, float]] = [
 ]
 
 VENDOR_RULES: list[tuple[str, str, float]] = [
-    ("amazon", "@amazon_echo", 0.35), ("roborock", "roborock", 0.6), ("sonos", "sonos", 0.6),
+    ("amazon", "@amazon_echo", 0.35), ("ring", "ring", 0.5), ("roborock", "roborock", 0.6), ("sonos", "sonos", 0.6),
     ("signify", "hue", 0.5), ("philips lighting", "hue", 0.5), ("avm", "fritz", 0.5),
     ("raspberry", "@linux_host", 0.5), ("espressif", "@esp_device", 0.5), ("allterco", "shelly", 0.6),
     ("shelly", "shelly", 0.6), ("tuya", "tuya", 0.5), ("xiaomi", "xiaomi_miio", 0.35),
@@ -293,6 +297,25 @@ def _port_candidates(host: Host) -> list[tuple[str, float, str]]:
     return out
 
 
+# Substring in a TLS certificate name (CN / O / OU) -> class key. Strong evidence: the device says it itself.
+TLS_RULES: list[tuple[str, str]] = [
+    ("immedia-semi", "blink"), ("o=blink", "blink"), ("ring.com", "ring"), ("o=ring", "ring"),
+    ("synology", "@nas"), ("qnap", "qnap"), ("fritz.box", "fritz"), ("philips hue", "hue"),
+    ("ubnt", "@router"), ("ubiquiti", "@router"), ("hp inc", "@printer"), ("brother", "@printer"),
+]
+
+
+def _tls_candidates(host: Host) -> list[tuple[str, float, str]]:
+    out = []
+    for name in host.values("tls_subject"):
+        low = name.lower()
+        for needle, key in TLS_RULES:
+            if needle in low:
+                out.append((key, 0.9, f"TLS certificate {name}"))
+                break
+    return out
+
+
 def _hostname_candidates(host: Host) -> list[tuple[str, float, str]]:
     out = []
     for name in host.hostnames:
@@ -315,6 +338,7 @@ def identify(host: Host) -> Identification:
     cands: list[tuple[str, float, str]] = []
     cands += _ssdp_candidates(host)
     cands += _mdns_candidates(host)
+    cands += _tls_candidates(host)
     cands += _port_candidates(host)
     cands += _hostname_candidates(host)
     cands += _vendor_candidates(host)

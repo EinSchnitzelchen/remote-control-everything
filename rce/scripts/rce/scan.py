@@ -133,6 +133,9 @@ async def scan_async(cidr: str | None = None, budget: float = 6.0, use_fritz: bo
         try:
             await portprobe.run(ctx, hosts, budget=3.0, only_ips=alive)
             status["ports"] = f"{len(alive)} hosts probed"
+            # hosts that announced nothing: their HTTPS certificate may still say what they are
+            quiet = [ip for ip in alive if not hosts[ip].values("service_type") and not hosts[ip].values("st")]
+            await asyncio.wait_for(portprobe.tls_subjects(hosts, quiet), timeout=8)
         except Exception as exc:
             status["ports"] = f"error: {type(exc).__name__}"
 

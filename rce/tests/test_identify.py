@@ -94,3 +94,28 @@ def test_shelly_from_mdns_instance_name():
     assert ident.device_class == "shelly"
     assert ident.adapters == ["shelly"]
     assert ident.needs_pairing is False
+
+
+def test_blink_module_is_not_an_echo():
+    """Real device: Amazon MAC prefix, ports 443/8443, announces nothing. Its certificate says Blink."""
+    h = Host(ip="192.168.178.86", mac="dc:a0:d0:f5:25:66", alive=True, vendor="Amazon Technologies")
+    h.add("port", "open_port", "443")
+    h.add("port", "open_port", "8443")
+    h.add("tls", "tls_subject", "CN=lcc.immedia-semi.com", port=443)
+    h.add("tls", "tls_subject", "O=Blink", port=443)
+    ident = identify(h)
+    assert ident.device_class == "blink" and ident.adapters == []
+    assert "cloud" in ident.note
+    plain = Host(ip="192.168.178.29", mac="b4:e4:54:62:9a:06", alive=True, vendor="Amazon Technologies")
+    plain.add("port", "open_port", "55443")
+    assert identify(plain).device_class == "amazon_echo"
+
+
+def test_certificate_names_are_read_from_der():
+    from rce.discovery.portprobe import subject_names
+    der = (b"\x30\x82\x01\x00" + b"\x31\x0b\x30\x09\x06\x03\x55\x04\x06\x13\x02US"
+           + b"\x31\x0e\x30\x0c\x06\x03\x55\x04\x0a\x0c\x05Blink"
+           + b"\x31\x1d\x30\x1b\x06\x03\x55\x04\x03\x0c\x14lcc.immedia-semi.com"
+           + b"\x06\x03\x55\x04\x03\xff\x05junk!")
+    assert subject_names(der) == ["CN=lcc.immedia-semi.com", "O=Blink"]
+    assert subject_names(b"") == [] and subject_names(b"\x55\x04\x03") == []
