@@ -209,6 +209,7 @@ const I18N = {
     pinPlaceholder: 'code shown on the device', sendCode: 'Send code', paired: 'Paired',
     needsLogin: '{adapter} needs a one-time login. Only keys and tokens are stored on the PC.',
     runOnPc: '{adapter}: run on the PC in a terminal:', logIn: 'Log in', loggingIn: 'Logging in…',
+    loginPlain: 'What you type goes straight to your PC inside your home network, without encryption on the way. Use it on your own Wi-Fi only.',
     tagCloud: 'your OK needed', cloudTitle: 'Only through {provider}',
     cloudText: 'This device cannot be controlled inside your home network. Commands would go from the PC to the servers of {provider} and from there to the device, the way the manufacturer\'s app does it. That needs internet and a one-time sign-in to your account, which you do on the PC. Only sign-in tokens are stored, not the password.',
     cloudUnofficial: 'This is the interface of the manufacturer\'s app, not an official public one: it can change or stop working.',
@@ -247,6 +248,7 @@ const I18N = {
     pinPlaceholder: 'Code vom Gerät', sendCode: 'Code senden', paired: 'Gekoppelt',
     needsLogin: '{adapter} braucht einmalig eine Anmeldung. Auf dem PC werden nur Schlüssel und Tokens gespeichert.',
     runOnPc: '{adapter}: auf dem PC im Terminal ausführen:', logIn: 'Anmelden', loggingIn: 'Anmeldung läuft …',
+    loginPlain: 'Deine Eingabe geht direkt an deinen PC, innerhalb deines Heimnetzes und auf dem Weg unverschlüsselt. Nur im eigenen WLAN verwenden.',
     tagCloud: 'dein OK nötig', cloudTitle: 'Nur über {provider}',
     cloudText: 'Dieses Gerät lässt sich nicht in deinem Heimnetz steuern. Befehle würden vom PC zu den Servern von {provider} gehen und von dort zum Gerät, so wie es die App des Herstellers macht. Das braucht Internet und eine einmalige Anmeldung an deinem Konto, die du am PC machst. Gespeichert werden nur Anmelde-Tokens, nicht das Passwort.',
     cloudUnofficial: 'Das ist die Schnittstelle der Hersteller-App, keine offizielle öffentliche: Sie kann sich ändern oder ausfallen.',
@@ -540,7 +542,8 @@ async function mountLogin(block) {
   const adapter = block.dataset.login, box = block.querySelector('.login-form');
   const {status, data} = await api(`/api/login/${encodeURIComponent(adapter)}`);
   if (status !== 200) { box.innerHTML = `<code>${esc(data.hint || data.message)}</code>`; return; }
-  box.innerHTML = data.fields.map(f => `<label class="field"><span>${esc(f.label)}</span><input name="${esc(f.name)}" type="${f.secret?'password':'text'}" value="${esc(f.default||'')}" autocomplete="${f.secret?'current-password':'off'}" autocapitalize="off"></label>`).join('') +
+  box.innerHTML = data.fields.map(f => `<label class="field"><span>${esc(f.label)}</span><input name="${esc(f.name)}" type="${f.secret?'password':'text'}" value="${esc(f.default||'')}" autocomplete="${f.secret?'current-password':f.numeric?'one-time-code':'off'}"${f.numeric?' inputmode="numeric"':''} autocapitalize="off"></label>`).join('') +
+    (location.protocol === 'http:' && data.fields.some(f => f.secret) ? `<p class="hint">${h('loginPlain')}</p>` : '') +
     `<button class="key login-send" style="width:100%">${h('logIn')}</button>`;
   box.querySelector('.login-send').onclick = async (ev) => {
     const values = {}; box.querySelectorAll('input').forEach(i => values[i.name] = i.value);

@@ -40,7 +40,7 @@ def test_cloud_declarations_are_complete(name):
 def test_alexa_is_a_cloud_control_adapter():
     cls = load("alexa")
     assert cloud.requires_consent(cls) and cloud.blocked(cls)
-    assert not cls.login_on_phone, "an Amazon password must not go over the phone remote's plain HTTP"
+    assert cls.login_on_phone, "the user may only have their phone at hand: the login is a form there too"
     assert not cloud.requires_consent(load("ewelink")), "a one-time key download is not gated"
 
 
@@ -117,12 +117,27 @@ def test_login_is_refused_without_consent(fake_sidecars):
     assert fake_sidecars.requests() == []
 
 
-def test_phone_never_offers_the_alexa_login_form():
+def test_phone_offers_the_alexa_login_form_only_after_consent(fake_keyring, fake_sidecars):
+    values = {"email": "a@b.c", "password": "x", "otp": "123456"}
+    res = api.login_submit("alexa", values)
+    assert not res["ok"] and res["needs_cloud_consent"] and fake_sidecars.requests() == []
     cloud.allow("alexa", via="test")
+    form = api.login_form("alexa")
+    assert [f["name"] for f in form["fields"]] == ["email", "password", "otp"]
+    assert form["fields"][1]["secret"] and form["fields"][2]["numeric"]
+    res = api.login_submit("alexa", values)
+    assert res["ok"], res
+    assert "x" not in str(res), "the answer must not carry the password back"
+    assert fake_keyring["alexa"]["email"] == "a@b.c" and "password" not in fake_keyring["alexa"]
+    assert api.login_form("ewelink") is not None
+
+
+def test_a_terminal_only_login_is_not_offered_on_the_phone(monkeypatch):
+    cloud.allow("alexa", via="test")
+    monkeypatch.setattr(load("alexa"), "login_on_phone", False)
     assert api.login_form("alexa") is None
     res = api.login_submit("alexa", {"email": "a@b.c", "password": "x", "otp": "123456"})
     assert not res["ok"] and "rce login alexa" in res["hint"]
-    assert api.login_form("ewelink") is not None, "the eWeLink form stays available"
 
 
 # ---- what the user is told ---------------------------------------------------------------------------
@@ -154,10 +169,10 @@ def test_onboard_asks_before_installing_anything(echo, inventory, monkeypatch):
 def test_onboard_after_consent_asks_for_the_login(echo, inventory):
     cloud.allow("alexa", via="test")
     state = onboard.device_state(echo, inventory)
-    assert state["state"] == "needs_login" and state["on_phone"] is False
+    assert state["state"] == "needs_login" and state["on_phone"] is True
     report = onboard.build([echo], inventory)
     step = next(s for s in report["next_steps"] if s["kind"] == "login")
-    assert "own terminal" in step["how"] and "phone" not in step["how"]
+    assert "phone" in step["how"]
 
 
 def test_list_devices_reports_needs_cloud(echo, inventory):
@@ -194,7 +209,7 @@ def test_phone_page_has_the_consent_block():
     import rce.serve as serve
     html = (Path(serve.__file__).parent / "web" / "remote.html").read_text(encoding="utf-8")
     for needle in ("data-cloud=", "cloudAgree", "/api/cloud/", "needs_cloud", "Einverstanden, einrichten",
-                   "cloudBlocked(a)) continue", "res.needs_cloud_consent ? ''"):
+                   "cloudBlocked(a)) continue", "res.needs_cloud_consent ? ''", "loginPlain", "one-time-code"):
         assert needle in html, needle
 
 

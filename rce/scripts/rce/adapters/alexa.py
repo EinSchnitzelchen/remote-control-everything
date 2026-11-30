@@ -58,7 +58,6 @@ class Adapter(BaseAdapter):
     sidecar = SIDECAR                 # library lives in scripts/.venv-alexa, see requirements-alexa.txt
     needs_login = True
     login_key = "alexa"
-    login_on_phone = False            # an Amazon password does not go over the phone remote's plain HTTP
     maturity = "mock"                 # helper tested against a stand-in library; no real account yet
     cloud = {
         "use": "control",
@@ -68,7 +67,8 @@ class Adapter(BaseAdapter):
         "summary": ("Echo devices cannot be controlled inside the home network. Commands would go from this PC "
                     "to Amazon's servers and from there to the Echo, the same way the Alexa app works, so it needs "
                     "internet. rce signs in to the Amazon account once (e-mail, password and the code of an "
-                    "authenticator app, typed by the user in their own terminal) and keeps the sign-in tokens "
+                    "authenticator app, typed by the user themselves in the phone remote's form or in their own "
+                    "terminal, never in chat) and keeps the sign-in tokens "
                     "Amazon issues, not the password. Amazon lists this as a device in the account, where it can "
                     "be removed at any time. This is the Alexa app's interface, not an official public one: "
                     "Amazon may change it, ask for a new login, or object to it."),
@@ -142,7 +142,7 @@ class Adapter(BaseAdapter):
     login_fields = [
         {"name": "email", "label": "Amazon e-mail", "secret": False},
         {"name": "password", "label": "Amazon password (not stored)", "secret": True},
-        {"name": "otp", "label": "6-digit code from your authenticator app", "secret": False},
+        {"name": "otp", "label": "6-digit code from your authenticator app", "secret": False, "numeric": True},
     ]
 
     @classmethod

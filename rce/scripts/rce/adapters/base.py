@@ -93,7 +93,8 @@ class BaseAdapter:
     setup_hint: str | None = None
     # Cloud use, declared as described in rce/cloud.py. None = everything stays in the local network.
     cloud: dict[str, Any] | None = None
-    # False: the login asks for credentials that must not travel over the phone remote's plain HTTP.
+    # The user may only have their phone at hand, so every login is offered as a form in the phone
+    # remote as well. False is the escape hatch for a flow that cannot be a form.
     login_on_phone: bool = True
     # Name of the separate Python environment the adapter's library lives in (rce/sidecar.py), if any.
     sidecar: str | None = None
