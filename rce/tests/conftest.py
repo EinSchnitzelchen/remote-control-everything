@@ -51,6 +51,32 @@ def fake_keyring(monkeypatch):
     return store
 
 
+FAKES = Path(__file__).parent / "fakes"
+
+
+@pytest.fixture(autouse=True)
+def fake_sidecars(tmp_path, monkeypatch):
+    """No test may start a real helper process: the alexa one would sign in to Amazon. Every sidecar
+    is replaced by its stand-in from tests/fakes. Returns paths and a reader for what was requested."""
+    import json
+    import types
+    import rce.sidecar as sc
+    log, scenario = tmp_path / "alexa-requests.jsonl", tmp_path / "alexa-scenario.json"
+    monkeypatch.setattr(sc, "OVERRIDES", {
+        "alexa": [sys.executable, str(FAKES / "alexa_fake_helper.py"), str(log), str(scenario)]})
+
+    def requests() -> list[dict]:
+        if not log.exists():
+            return []
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def set_scenario(**values) -> None:
+        scenario.write_text(json.dumps(values), encoding="utf-8")
+
+    yield types.SimpleNamespace(log=log, scenario=scenario, requests=requests, set=set_scenario)
+    sc.stop_all()
+
+
 @pytest.fixture
 def make_device():
     from rce.models import Device

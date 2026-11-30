@@ -58,6 +58,14 @@ class Adapter(BaseAdapter):
     import_check = "cryptography"
     needs_login = True
     login_key = "ewelink"
+    cloud = {
+        "use": "setup",
+        "provider": "eWeLink (CoolKit)",
+        "official": False,
+        "why": "The device key for LAN mode is only available from the eWeLink account.",
+        "summary": ("The login downloads the device keys from the eWeLink account once. Switching and status "
+                    "afterwards stay inside the home network."),
+    }
     maturity = "simulated"   # tests/sims/ewelink.py (from ITEAD/CoolKit docs): plug, 2/4-ch strip, D1 + UIID-36 dimmer, LAN-encrypted and DIY; no real device yet
     api_contract = [
         "cryptography.hazmat.primitives.padding:PKCS7(_)",

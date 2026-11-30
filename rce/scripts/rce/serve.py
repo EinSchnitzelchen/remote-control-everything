@@ -10,6 +10,8 @@ start and embedded in the URL the command prints; the page keeps it in localStor
     GET  /api/devices/<id>/status
     POST /api/devices/<id>/do               {"action": "...", "args": [...], "adapter": "...", "confirmed": true}
     POST /api/scan                          rescan the network (10-20 s)
+    GET  /api/cloud                         adapters that use a vendor cloud, with the consent state
+    POST /api/cloud/<adapter>               {"allow": true|false}: the user's consent, given on their phone
     GET  /api/health                        {"ok": true} - no token needed
 """
 from __future__ import annotations
@@ -86,6 +88,42 @@ def remote_urls(cfg: dict[str, Any]) -> list[str]:
 
 
 # ---- request handling -------------------------------------------------------------------
+_installing: set[str] = set()
+
+
+def cloud_consent(adapter: str, allow: Any) -> dict[str, Any]:
+    """Record (or take back) the user's consent to a cloud adapter, given by a tap on their own phone.
+    After a yes the adapter's packages are installed in the background, as `rce onboard` would."""
+    from . import cloud
+    from .adapters import AdapterNotFound, load
+    if not isinstance(allow, bool):
+        return {"ok": False, "message": "send {\"allow\": true} or {\"allow\": false}"}
+    if not allow:
+        return cloud.revoke(adapter)
+    res = cloud.allow(adapter, via="phone")
+    if not res.get("ok"):
+        return res
+    try:
+        cls = load(adapter)
+    except AdapterNotFound:
+        return res
+    extra = cls.extra or adapter
+    if cls.dependency_missing() and extra not in _installing:
+        def install() -> None:
+            try:
+                sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+                import bootstrap
+                bootstrap.install_extra(extra)
+            except Exception as exc:                       # shown by capabilities as "not installed"
+                logging.getLogger("rce.serve").warning("install of %s failed: %s", extra, exc)
+            finally:
+                _installing.discard(extra)
+        _installing.add(extra)
+        threading.Thread(target=install, daemon=True, name=f"install-{extra}").start()
+        res["installing"] = extra
+    return res
+
+
 class RemoteHandler(BaseHTTPRequestHandler):
     server_version = "rce/0.1"
     cfg: dict[str, Any] = {}
@@ -194,6 +232,10 @@ class RemoteHandler(BaseHTTPRequestHandler):
             self._send(200, {"devices": devices, "last_scan": inv.meta.get("last_scan"),
                              "network": inv.meta.get("network")})
             return
+        if parts == ["api", "cloud"]:
+            from . import cloud
+            self._send(200, {"ok": True, "adapters": cloud.listing()})
+            return
         if len(parts) == 3 and parts[1] == "login":
             form = api.login_form(parts[2])
             self._send(200 if form else 404, form or {"ok": False, "message": "no form for this adapter",
@@ -263,6 +305,10 @@ class RemoteHandler(BaseHTTPRequestHandler):
             if dev is None:
                 return
             res = userdata.set_meta(inv, dev, body)
+            self._send(200 if res.get("ok") else 400, res)
+            return
+        if len(parts) == 3 and parts[1] == "cloud":
+            res = cloud_consent(parts[2], body.get("allow"))
             self._send(200 if res.get("ok") else 400, res)
             return
         if len(parts) == 3 and parts[1] == "login":

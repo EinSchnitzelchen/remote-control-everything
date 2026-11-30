@@ -38,6 +38,7 @@ REGISTRY: dict[str, str] = {
     "windows_pc": "rce.adapters.windows_pc",
     "ssh_host": "rce.adapters.ssh_host",
     "fritz": "rce.adapters.fritz",
+    "alexa": "rce.adapters.alexa",
 }
 
 

@@ -4,3 +4,4 @@ __pycache__/
 *.tmp
 rce-workspace/
 .pytest_cache/
+.venv-*/

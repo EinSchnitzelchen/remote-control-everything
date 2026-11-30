@@ -153,7 +153,19 @@ def check_entry(entry: str) -> Check:
 
 
 def check_adapter(cls) -> list[Check]:
-    return [check_entry(e) for e in getattr(cls, "api_contract", [])]
+    entries = list(getattr(cls, "api_contract", []))
+    env = getattr(cls, "sidecar", None)
+    if not env or not entries:
+        return [check_entry(e) for e in entries]
+    # The library lives in its own Python environment: run this very file there (see __main__ below).
+    from . import sidecar
+    try:
+        rows = sidecar.check_contract(env, entries)
+    except sidecar.SidecarMissing:
+        return [Check(e, NOT_INSTALLED, f"environment '{env}' is not installed") for e in entries]
+    except Exception as exc:
+        return [Check(f"environment '{env}'", MISSING, f"the contract check could not run there: {exc}")]
+    return [Check(r["entry"], r["status"], r.get("detail", "")) for r in rows]
 
 
 def summarize(checks: list[Check]) -> dict:
@@ -169,3 +181,12 @@ def summarize(checks: list[Check]) -> dict:
             out["missing"].append({"entry": c.entry, "detail": c.detail})
     out["compatible"] = not out["missing"] and not out["not_installed"]
     return out
+
+
+if __name__ == "__main__":
+    # Used by rce/sidecar.py: entries as a JSON list on stdin, results as JSON on stdout. This file
+    # imports only the standard library at module level, so it runs in any environment as a script.
+    import json
+    import sys
+    results = [check_entry(entry) for entry in json.load(sys.stdin)]
+    json.dump([{"entry": c.entry, "status": c.status, "detail": c.detail} for c in results], sys.stdout)

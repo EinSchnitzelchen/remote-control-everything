@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from . import cloud
 from .adapters import AdapterNotFound, load
 from .adapters.base import MissingDependency
 from .inventory import Inventory
@@ -14,7 +15,7 @@ from .models import Device
 
 TV_CLASSES = {"android_tv", "android_tv_adb", "samsung_tv", "lg_tv", "sony_tv", "vestel_tv", "fire_tv",
               "apple_tv", "philips_tv", "roku", "vizio_tv"}
-AUDIO_CLASSES = {"sonos", "denon", "dlna_renderer", "cast"}
+AUDIO_CLASSES = {"sonos", "denon", "dlna_renderer", "cast", "amazon_echo"}
 
 
 def device_summary(dev: Device) -> dict[str, Any]:
@@ -96,7 +97,14 @@ def capabilities(dev: Device, inv: Inventory) -> dict[str, Any]:
             label=cls.label, maturity=cls.maturity, available=missing is None, needs_pairing=cls.needs_pairing,
             needs_login=cls.needs_login, paired=inst.is_paired() if missing is None else None,
             actions=[a.to_dict() for a in inst.capabilities()])
-        if missing:
+        cloud_info = cloud.describe(cls)
+        if cloud_info:
+            entry["cloud"] = cloud_info
+        cloud_blocked = cloud.blocked(cls)
+        if cloud_blocked:
+            # first the user's agreement, then packages and login: nothing is installed for a route nobody chose
+            entry["next_step"] = cloud_info["next_step"]
+        elif missing:
             entry.update(missing_package=missing, install=f"rce setup {cls.extra or name}")
         elif cls.needs_pairing and not inst.is_paired():
             entry["next_step"] = f"rce pair {dev.id} --adapter {name}"
@@ -104,8 +112,10 @@ def capabilities(dev: Device, inv: Inventory) -> dict[str, Any]:
             entry["logged_in"] = inst.is_logged_in()
             if not entry["logged_in"]:
                 entry["next_step"] = f"rce login {name}   (user runs this in their own terminal)"
+        if missing and cloud_blocked:
+            entry.update(missing_package=missing, install=f"rce setup {cls.extra or name}")
         entry["ready"] = bool(entry.get("available")) and (entry.get("paired") is not False) and \
-            (entry.get("logged_in", True) is not False)
+            (entry.get("logged_in", True) is not False) and not cloud_blocked
         report["adapters"].append(entry)
     return report
 
@@ -124,6 +134,12 @@ def choose_adapter(dev: Device, inv: Inventory, action: str, wanted: str | None 
         inst = cls(dev, inv)
         if inst.action(action) is None:
             continue
+        if cloud.blocked(cls):
+            # still returned as a fallback: run_action answers with what the user has to agree to
+            fallback = fallback or inst
+            problems.append(f"{name}: goes through {cls.cloud.get('provider')}; needs the user's agreement "
+                            f"(rce cloud allow {name})")
+            continue
         missing = cls.dependency_missing()
         if missing:
             problems.append(f"{name}: needs package {missing} (rce setup {cls.extra or name})")
@@ -141,11 +157,18 @@ def choose_adapter(dev: Device, inv: Inventory, action: str, wanted: str | None 
 def run_action(dev: Device, inv: Inventory, action: str, args: list[str], adapter: str | None = None,
                confirmed: bool = False, runtime=None) -> tuple[dict[str, Any], int]:
     """Execute one action. Returns (payload, exit_code) where exit_code follows the CLI convention:
-    0 ok, 1 failed, 3 no adapter, 4 missing dependency, 6 needs confirmation."""
+    0 ok, 1 failed, 3 no adapter, 4 missing dependency, 6 needs confirmation, 7 cloud use not agreed."""
     chosen, problems = choose_adapter(dev, inv, action, adapter)
     if chosen is None:
         return ({"ok": False, "message": f"no adapter of {dev.id} can do '{action}'", "problems": problems,
                  "hint": f"rce capabilities {dev.id}", "device": dev.id, "action": action}, 3)
+    if cloud.blocked(type(chosen)):
+        return cloud.refusal(type(chosen), dev.id, action), cloud.EXIT_NEEDS_CONSENT
+    if type(chosen).dependency_missing():
+        missing_extra = type(chosen).extra or chosen.name
+        return ({"ok": False, "message": f"packages for '{chosen.name}' are not installed",
+                 "hint": f"rce setup {missing_extra}", "device": dev.id, "action": action,
+                 "adapter": chosen.name}, 4)
     act = chosen.action(action)
     if act.confirm and not confirmed:
         return ({"ok": False, "message": f"'{action}' needs explicit confirmation", "adapter": chosen.name,
@@ -173,9 +196,9 @@ def login_form(adapter_name: str) -> dict[str, Any] | None:
         cls = load(adapter_name)
     except Exception:
         return None
-    if not getattr(cls, "login_fields", None):
+    if not getattr(cls, "login_fields", None) or not cls.login_on_phone:
         return None
-    return {"adapter": adapter_name, "label": cls.label,
+    return {"adapter": adapter_name, "label": cls.label, "cloud": cloud.describe(cls),
             "fields": [{k: v for k, v in f.items() if k != "default"} | ({"default": f["default"]} if f.get("default") else {})
                        for f in cls.login_fields]}
 
@@ -188,9 +211,11 @@ def login_submit(adapter_name: str, values: dict[str, str]) -> dict[str, Any]:
     missing = cls.dependency_missing()
     if missing:
         return {"ok": False, "message": f"package '{missing}' missing", "hint": f"rce setup {cls.extra or adapter_name}"}
-    if not getattr(cls, "login_fields", None):
+    if not getattr(cls, "login_fields", None) or not cls.login_on_phone:
         return {"ok": False, "message": "this adapter can only be set up from the PC's terminal",
                 "hint": f"rce login {adapter_name}"}
+    if cloud.blocked(cls):
+        return cloud.refusal(cls)
     try:
         ok, message = cls.login_with({k: str(v) for k, v in values.items()})
     except Exception as exc:
@@ -226,6 +251,8 @@ def status(dev: Device, inv: Inventory, adapter: str | None = None, runtime=None
     chosen, problems = choose_adapter(dev, inv, "status", adapter)
     if chosen is None:
         return {"ok": False, "message": "no adapter offers status", "problems": problems, "device": dev.id}
+    if cloud.blocked(type(chosen)):
+        return cloud.refusal(type(chosen), dev.id, "status")
     try:
         res = runtime.status(type(chosen), dev, inv) if runtime is not None else asyncio.run(chosen.status())
     except Exception as exc:

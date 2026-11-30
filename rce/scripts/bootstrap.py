@@ -10,6 +10,10 @@ Environment:
     RCE_VENV=<dir>    put the venv somewhere else
     RCE_PIN=tested    install exactly the versions of the reference environment (constraints-tested.txt)
     RCE_UNPINNED=1    ignore upper version bounds (used by CI to see whether new releases still work)
+
+Sidecar environments: a requirements file whose first line is `# python>=3.13` is installed into
+its own environment (scripts/.venv-<name>) with that Python version, because the library needs a
+newer Python than rce itself. The adapter then talks to a helper process running there.
 """
 from __future__ import annotations
 
@@ -135,6 +139,103 @@ def _uv() -> str | None:
     return shutil.which("uv")
 
 
+_SIDECAR = re.compile(r"^#\s*python\s*>=\s*(\d+)\.(\d+)")
+
+
+def sidecar_spec(name: str) -> tuple[int, int] | None:
+    """(major, minor) when requirements-<name>.txt asks for its own environment, else None."""
+    req = SCRIPTS / f"requirements-{name}.txt"
+    try:
+        m = _SIDECAR.match(req.read_text(encoding="utf-8").lstrip())
+    except OSError:
+        return None
+    return (int(m[1]), int(m[2])) if m else None
+
+
+def sidecar_dir(name: str) -> Path:
+    return VENV.parent / f"{VENV.name}-{name}"
+
+
+def sidecar_python(name: str) -> Path:
+    d = sidecar_dir(name)
+    return d / "Scripts" / "python.exe" if os.name == "nt" else d / "bin" / "python"
+
+
+def sidecar_ready(name: str) -> bool:
+    return sidecar_python(name).exists() and (sidecar_dir(name) / f".extra-{name}").exists()
+
+
+def _find_python(minimum: tuple[int, int]) -> str | None:
+    """An installed interpreter of at least `minimum`, or None."""
+    import shutil
+    if sys.version_info[:2] >= minimum:
+        return getattr(sys, "_base_executable", None) or sys.executable
+    for minor in range(minimum[1], minimum[1] + 4):
+        found = shutil.which(f"python{minimum[0]}.{minor}")
+        if found:
+            return found
+    launcher = shutil.which("py") if os.name == "nt" else None
+    if launcher:
+        for minor in range(minimum[1], minimum[1] + 4):
+            res = subprocess.run([launcher, f"-{minimum[0]}.{minor}", "-c", "import sys; print(sys.executable)"],
+                                 capture_output=True, text=True)
+            if res.returncode == 0 and res.stdout.strip():
+                return res.stdout.strip()
+    return None
+
+
+def install_sidecar(name: str) -> bool:
+    """Create scripts/.venv-<name> with the Python version its requirements file asks for and
+    install the file there. Uses an installed interpreter when one is new enough; otherwise uv
+    downloads a standalone Python (about 25 MB, kept in uv's own cache, nothing system-wide)."""
+    spec = sidecar_spec(name)
+    if spec is None:
+        return False
+    req = SCRIPTS / f"requirements-{name}.txt"
+    target, py = sidecar_dir(name), sidecar_python(name)
+    marker = target / f".extra-{name}"
+    if py.exists() and marker.exists() and marker.stat().st_mtime >= req.stat().st_mtime \
+            and not os.environ.get("RCE_UNPINNED"):
+        return True
+    want = f"{spec[0]}.{spec[1]}"
+    uv = _uv()
+    if not py.exists():
+        base = _find_python(spec)
+        if base:
+            _log(f"creating a Python {want}+ environment for '{name}' at {target}")
+            res = subprocess.run([base, "-m", "venv", str(target)], capture_output=True, text=True)
+        elif uv:
+            _log(f"creating a Python {want} environment for '{name}' at {target} "
+                 f"(uv downloads Python {want} if it is not installed; one time)")
+            res = subprocess.run([uv, "venv", "--python", want, str(target)], capture_output=True, text=True)
+        else:
+            raise InstallError(
+                f"adapter '{name}' needs Python {want} or newer; this is Python "
+                f"{sys.version_info[0]}.{sys.version_info[1]} and no newer one was found",
+                f"Install Python {want} (python.org) or uv (https://docs.astral.sh/uv/), then run "
+                f"`rce setup {name}` again. Nothing else is affected.")
+        if res.returncode != 0 or not py.exists():
+            output = (res.stderr or "") + (res.stdout or "")
+            raise InstallError(f"could not create the Python {want} environment for '{name}':\n"
+                               + "\n".join(output.strip().splitlines()[-6:]), explain_pip_failure(output))
+    _log(f"installing packages for adapter '{name}' into its own environment")
+    source = _unpinned_copy(req) if os.environ.get("RCE_UNPINNED") == "1" else req
+    attempts = []
+    if uv:
+        attempts.append([uv, "pip", "install", "--python", str(py), "-q", "-r", str(source)])
+    attempts.append([str(py), "-m", "pip", "install", "--disable-pip-version-check", "-q", "--prefer-binary",
+                     "-r", str(source)])
+    output = ""
+    for cmd in attempts:
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode == 0:
+            marker.write_text("ok")
+            return True
+        output = (res.stderr or "") + (res.stdout or "")
+    raise InstallError(f"pip install failed for requirements-{name}.txt:\n"
+                       + "\n".join(output.strip().splitlines()[-6:]), explain_pip_failure(output))
+
+
 def pip_install(args: list[str]) -> None:
     constraints = ["-c", str(SCRIPTS / "constraints-tested.txt")] if os.environ.get("RCE_PIN") == "tested" else []
     uv = _uv()
@@ -160,6 +261,8 @@ def install_extra(name: str) -> bool:
     req = SCRIPTS / f"requirements-{name}.txt"
     if not req.exists():
         return False
+    if sidecar_spec(name):
+        return install_sidecar(name)
     marker = VENV / f".extra-{name}"
     if marker.exists() and marker.stat().st_mtime >= req.stat().st_mtime and not os.environ.get("RCE_UNPINNED"):
         return True
@@ -188,6 +291,9 @@ def install_extras(names: list[str]) -> tuple[list[str], list[dict]]:
         req = SCRIPTS / f"requirements-{name}.txt"
         if not req.exists():
             failed.append({"extra": name, "message": f"no requirements-{name}.txt", "detail": "", "hint": None})
+            continue
+        if sidecar_spec(name):
+            todo.append(name)              # own environment: installed on its own below
             continue
         marker = VENV / f".extra-{name}"
         if marker.exists() and marker.stat().st_mtime >= req.stat().st_mtime and not os.environ.get("RCE_UNPINNED"):

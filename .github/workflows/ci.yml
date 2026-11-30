@@ -42,6 +42,10 @@ jobs:
         run: |
           "$VENV_PY" -m pytest -q -n auto --dist loadgroup
 
+      # the alexa extra lives in its own Python 3.13 environment; uv provides that interpreter
+      # on the 3.11 and 3.12 jobs (see "Sidecar environments" in references/adding-an-adapter.md)
+      - uses: astral-sh/setup-uv@v6
+
       - name: Install every adapter extra
         id: extras
         continue-on-error: true

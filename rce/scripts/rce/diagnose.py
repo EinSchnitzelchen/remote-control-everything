@@ -155,11 +155,17 @@ async def diagnose_async(dev: Device, inv: Inventory, adapter_name: str | None =
         stages.append(_stage("access", False, f"could not read stored credentials ({type(exc).__name__}: {exc})",
                              "Run `rce doctor`: the OS credential store may be unavailable."))
     else:
-        if cls.needs_pairing and not paired:
+        from . import cloud
+        if cloud.blocked(cls):
+            info = cloud.describe(cls) or {}
+            stages.append(_stage("access", False,
+                                 f"this device is only reachable through {info.get('provider')}, and that has not "
+                                 f"been agreed with the user", info.get("next_step"), cloud=info))
+        elif cls.needs_pairing and not paired:
             stages.append(_stage("access", False, "not paired with this device yet", f"rce pair {dev.id}"))
         elif cls.needs_login and not logged_in:
             where = f"the user runs `rce login {name}` in their own terminal"
-            if getattr(cls, "login_fields", None):
+            if getattr(cls, "login_fields", None) and cls.login_on_phone:
                 where += ", or fills in the login form on this device's page in the phone remote"
             stages.append(_stage("access", False, "no login stored for this adapter", where))
         else:

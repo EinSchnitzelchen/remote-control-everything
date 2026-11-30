@@ -17,8 +17,17 @@ It walks seven stages and stops being useful to guess at the first `FAIL`. The J
 | `adapter` | rce has nothing for this device class. | Tell the user plainly and why (`next_step` carries the reason). Offer `probe` (below) to see what the device offers over open protocols. Do not improvise control. |
 | `library` | Package missing, or the installed version no longer matches the adapter's API contract. | Missing: `setup <extra>`. Mismatch: say that a library update broke this adapter, reinstall as `next_step` says, and suggest `report`. Do not patch library calls by hand during a user session. |
 | `ports` | The device answers, but none of the protocol's ports is open. | Most often the feature is disabled on the device; `next_step` names the setting (e.g. "Virtual Remote", "ADB debugging", "Network Control: Always On"). Second cause: misidentified device; look at `show <device>` and `probe <device> ports`. |
-| `access` | Pairing or login missing. | `pair <device>` (codes may come through chat) or let the user run `login <adapter>` / use the phone form (passwords never through chat). |
+| `access` | Pairing or login missing, or the device is only reachable through a vendor cloud the user has not agreed to. | `pair <device>` (codes may come through chat) or let the user run `login <adapter>` / use the phone form (passwords never through chat). For the cloud case: relay the adapter's `cloud.summary`, and only after an explicit yes run `cloud allow <adapter>`. |
 | `protocol` | Everything is in place and the real request still fails. | Read `detail` and `hint`. "crashed" or "hung" is an adapter bug: run `doctor --deep`, then `report <device>` and show the user the report. A refusal from the device (wrong key, not allowed) is not a bug: follow the hint. |
+
+`needs_cloud_consent` (exit code 7) from `do` is not a failure to diagnose: it is the cloud rule
+at work. Nothing was sent. Ask the user as described in SKILL.md rule 3.
+
+Alexa specifics: "Amazon did not accept the login" means a wrong password, an expired or SMS
+code (it must come from an authenticator app), or Amazon waiting for the user to approve the new
+sign-in by e-mail or in the app; approve, then `login alexa` again. "not known yet which Echo
+this is" needs `do <echo> link "<name>"` once. An Echo that reacts with a delay of a second or
+two is normal: the command travels through Amazon.
 
 When `ok` is true and the user still sees nothing happen: the command reached the device but
 the device ignored it. Typical: TV in the wrong input, app not installed, volume controlled by a

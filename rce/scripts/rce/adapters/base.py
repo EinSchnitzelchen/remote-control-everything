@@ -91,6 +91,12 @@ class BaseAdapter:
     udp_ports: list[int] = []
     # What must be switched on in the device's own settings for this protocol to answer, if anything
     setup_hint: str | None = None
+    # Cloud use, declared as described in rce/cloud.py. None = everything stays in the local network.
+    cloud: dict[str, Any] | None = None
+    # False: the login asks for credentials that must not travel over the phone remote's plain HTTP.
+    login_on_phone: bool = True
+    # Name of the separate Python environment the adapter's library lives in (rce/sidecar.py), if any.
+    sidecar: str | None = None
 
     def __init__(self, device: Device, inventory: Inventory):
         self.device = device

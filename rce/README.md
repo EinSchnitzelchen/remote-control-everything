@@ -92,9 +92,14 @@ Add `--json` (or pipe the output) for machine-readable results.
 ## Safety model
 
 - Scans only the subnet your machine is on. Use it on networks you own or administer.
-- Uses only the vendors' intended local APIs with their consent flows (PIN on screen, button
-  press, account login). No default-password guessing, no exploits, nothing that bypasses a
-  device's own pairing.
+- Uses only the interfaces vendors built for their own apps, with their consent flows (PIN on
+  screen, button press, account login). No default-password guessing, no exploits, nothing that
+  bypasses a device's own pairing.
+- Local first. A device with no local API at all (Amazon Echo) can be controlled through the
+  vendor's cloud, but only after you agreed to exactly that: `rce cloud show alexa` says what it
+  means, `rce cloud allow alexa` records your yes, `rce cloud revoke` and `rce logout` undo it.
+  Without it such an adapter sends nothing and installs nothing. `rce cloud list` shows every
+  adapter that touches a cloud and how.
 - Codes shown on a device (TV PIN) may be relayed through Claude; passwords are entered only in
   your own terminal via `rce login`, stored in the OS keyring (Windows Credential Manager,
   macOS Keychain, Secret Service), never in chat or in `devices.json`.
@@ -118,6 +123,9 @@ rce/
 │       ├── scan.py          orchestration
 │       ├── inventory.py     ~/.rce/devices.json
 │       ├── pairing.py       background pairing sessions
+│       ├── cloud.py         which adapters use a vendor cloud, and the user's consent
+│       ├── sidecar.py       helper processes in their own Python environment
+│       ├── sidecars/        the helper scripts (alexa)
 │       └── secrets.py       OS keyring wrapper
 ├── references/              protocols.md, fingerprints.md, adding-an-adapter.md
 ├── tests/                   pytest, libraries mocked

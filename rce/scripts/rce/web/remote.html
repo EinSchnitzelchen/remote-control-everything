@@ -209,6 +209,11 @@ const I18N = {
     pinPlaceholder: 'code shown on the device', sendCode: 'Send code', paired: 'Paired',
     needsLogin: '{adapter} needs a one-time login. Only keys and tokens are stored on the PC.',
     runOnPc: '{adapter}: run on the PC in a terminal:', logIn: 'Log in', loggingIn: 'Logging in…',
+    tagCloud: 'your OK needed', cloudTitle: 'Only through {provider}',
+    cloudText: 'This device cannot be controlled inside your home network. Commands would go from the PC to the servers of {provider} and from there to the device, the way the manufacturer\'s app does it. That needs internet and a one-time sign-in to your account, which you do on the PC. Only sign-in tokens are stored, not the password.',
+    cloudUnofficial: 'This is the interface of the manufacturer\'s app, not an official public one: it can change or stop working.',
+    cloudAgree: 'Agree and set up', cloudDecline: 'Not now', cloudAllowed: 'Agreed. Preparing…', cloudKept: 'Nothing was changed.',
+    installOnPc: '{adapter}: the PC is installing what it needs. If this stays, run on the PC:',
     k_power: 'Power', k_input: 'Input', k_mute: 'Mute', k_home: 'Home', k_back: 'Back', k_menu: 'Menu', k_play: 'Play', k_pause: 'Pause',
     k_stop: 'Stop', k_up: 'Up', k_down: 'Down', k_left: 'Left', k_right: 'Right', k_ok: 'OK',
     volShort: 'VOL', chShort: 'CH', volUp: 'Volume up', volDown: 'Volume down', chUp: 'Channel up', chDown: 'Channel down', volume: 'Volume',
@@ -242,6 +247,11 @@ const I18N = {
     pinPlaceholder: 'Code vom Gerät', sendCode: 'Code senden', paired: 'Gekoppelt',
     needsLogin: '{adapter} braucht einmalig eine Anmeldung. Auf dem PC werden nur Schlüssel und Tokens gespeichert.',
     runOnPc: '{adapter}: auf dem PC im Terminal ausführen:', logIn: 'Anmelden', loggingIn: 'Anmeldung läuft …',
+    tagCloud: 'dein OK nötig', cloudTitle: 'Nur über {provider}',
+    cloudText: 'Dieses Gerät lässt sich nicht in deinem Heimnetz steuern. Befehle würden vom PC zu den Servern von {provider} gehen und von dort zum Gerät, so wie es die App des Herstellers macht. Das braucht Internet und eine einmalige Anmeldung an deinem Konto, die du am PC machst. Gespeichert werden nur Anmelde-Tokens, nicht das Passwort.',
+    cloudUnofficial: 'Das ist die Schnittstelle der Hersteller-App, keine offizielle öffentliche: Sie kann sich ändern oder ausfallen.',
+    cloudAgree: 'Einverstanden, einrichten', cloudDecline: 'Jetzt nicht', cloudAllowed: 'Einverstanden. Wird vorbereitet …', cloudKept: 'Es wurde nichts geändert.',
+    installOnPc: '{adapter}: Der PC installiert gerade das Nötige. Falls das so bleibt, am PC ausführen:',
     k_power: 'Ein/Aus', k_input: 'Eingang', k_mute: 'Stumm', k_home: 'Start', k_back: 'Zurück', k_menu: 'Menü', k_play: 'Wiedergabe', k_pause: 'Pause',
     k_stop: 'Stopp', k_up: 'Hoch', k_down: 'Runter', k_left: 'Links', k_right: 'Rechts', k_ok: 'OK',
     volShort: 'LAUT', chShort: 'PROG', volUp: 'Lauter', volDown: 'Leiser', chUp: 'Programm hoch', chDown: 'Programm runter', volume: 'Lautstärke',
@@ -333,7 +343,7 @@ async function loadDevices() {
   renderList();
 }
 function stateOf(d) { return d.state || ({yes:'ready', pairing:'needs_pairing', login:'needs_login'}[d.controllable] || 'unsupported'); }
-function needsStep(d) { const s = stateOf(d); return s === 'needs_pairing' || s === 'needs_login'; }
+function needsStep(d) { const s = stateOf(d); return s === 'needs_pairing' || s === 'needs_login' || s === 'needs_cloud'; }
 function scenesHtml() {
   if (!state.scenes.length) return `<div class="section-label">${h('scenes')}</div><p class="hintline">${h('sceneEmpty')}</p>`;
   return `<div class="section-label">${h('scenes')}</div><div class="scenes">` +
@@ -373,7 +383,7 @@ function renderList() {
   main.querySelectorAll('.scene[data-sid]').forEach(bindScene);
 }
 function card(d, muted=false) {
-  const tag = !d.alive && !muted ? `<span class="tag warn">${h('tagOffline')}</span>` : stateOf(d) === 'ready' ? `<span class="tag ok">${h('tagReady')}</span>` : stateOf(d) === 'needs_pairing' ? `<span class="tag warn">${h('tagPair')}</span>` : stateOf(d) === 'needs_login' ? `<span class="tag warn">${h('tagLogin')}</span>` : `<span class="tag">${esc(String(d.class || '').replace(/_/g,' '))}</span>`;
+  const tag = !d.alive && !muted ? `<span class="tag warn">${h('tagOffline')}</span>` : stateOf(d) === 'ready' ? `<span class="tag ok">${h('tagReady')}</span>` : stateOf(d) === 'needs_pairing' ? `<span class="tag warn">${h('tagPair')}</span>` : stateOf(d) === 'needs_login' ? `<span class="tag warn">${h('tagLogin')}</span>` : stateOf(d) === 'needs_cloud' ? `<span class="tag warn">${h('tagCloud')}</span>` : `<span class="tag">${esc(String(d.class || '').replace(/_/g,' '))}</span>`;
   const sub = [d.manufacturer, d.model].filter(Boolean).join(' · ') || d.label;
   return `<button class="card ${muted?'muted':''}" ${muted?'':`data-id="${esc(d.id)}"`}><span class="glyph" aria-hidden="true">${ICONS[d.kind]||ICONS.other}</span><span class="t"><b>${esc(d.name)}</b><span>${esc(sub)}</span></span>${tag}</button>`;
 }
@@ -440,19 +450,24 @@ async function openDevice(id) {
   if (state.device !== d) return;
   state.caps = data; renderRemote(); refreshStatus();
 }
+function cloudBlocked(a) { return !!(a.cloud && a.cloud.use === 'control' && !a.cloud.consented); }
 function actions() {
   const out = new Map();
-  for (const a of (state.caps?.adapters || [])) { if (!a.available) continue; for (const act of a.actions || []) if (!out.has(act.name)) out.set(act.name, {...act, adapter:a.adapter, ready:a.ready}); }
+  for (const a of (state.caps?.adapters || [])) { if (!a.available || cloudBlocked(a)) continue; for (const act of a.actions || []) if (!out.has(act.name)) out.set(act.name, {...act, adapter:a.adapter, ready:a.ready}); }
   return out;
 }
 function renderRemote() {
   const acts = actions(), d = state.device;
-  const setup = (state.caps?.adapters||[]).filter(a => a.next_step);
+  const setup = (state.caps?.adapters||[]).filter(a => a.next_step || (a.missing_package && a.cloud && a.cloud.consented));
   let html = `<div class="remote"><div class="status" id="status"></div>`;
   if (setup.length) {
     html += `<details open><summary>${h('setupTitle')}</summary><div id="setup" style="padding-top:8px">`;
     for (const a of setup) {
-      if (a.needs_pairing && a.paired === false) {
+      if (cloudBlocked(a)) {
+        html += `<div class="setup-block" data-cloud="${esc(a.adapter)}"><p class="hint"><b>${h('cloudTitle', {provider: a.cloud.provider})}</b></p><p class="hint">${h('cloudText', {provider: a.cloud.provider})}</p>${a.cloud.official ? '' : `<p class="hint">${h('cloudUnofficial')}</p>`}<button class="key cloud-yes" style="width:100%">${h('cloudAgree')}</button><button class="key cloud-no" style="width:100%;margin-top:8px">${h('cloudDecline')}</button></div>`;
+      } else if (a.missing_package) {
+        html += `<div class="setup-block"><p class="hint">${h('installOnPc', {adapter: a.label})}</p><code>${esc(a.install || '')}</code></div>`;
+      } else if (a.needs_pairing && a.paired === false) {
         html += `<div class="setup-block" data-pair="${esc(a.adapter)}"><p class="hint">${h('needsPairing', {adapter: a.label})}</p><button class="key" data-pair-start="${esc(a.adapter)}" style="width:100%">${h('startPairing')}</button><div class="pair-ui hidden"><p class="hint pair-msg"></p><input class="pin" inputmode="numeric" placeholder="${h('pinPlaceholder')}" autocomplete="one-time-code"><button class="key pin-send" style="width:100%">${h('sendCode')}</button></div></div>`;
       } else if (a.needs_login && a.logged_in === false) {
         html += a.login_form
@@ -494,7 +509,7 @@ function renderRemote() {
     html += `<div class="grid">` + list.map(a => genericKey(a)).join('') + `</div>`;
   }
   const primary = (state.caps?.adapters || []).find(a => a.available) || {};
-  const untried = primary.maturity === 'mock' || primary.maturity === 'simulated';
+  const untried = (primary.maturity === 'mock' || primary.maturity === 'simulated') && !cloudBlocked(primary);
   html += `<div class="foot">${untried ? `<p class="hint">${h('untried')}</p>` : ''}<button class="key check" id="check">${h('check')}</button><div id="checkout"></div></div>`;
   html += `</div>`;
   main.innerHTML = html;
@@ -502,6 +517,7 @@ function renderRemote() {
   main.querySelectorAll('[data-act]').forEach(el => el.onclick = () => press(el));
   const slider = $('#vol'); if (slider) slider.onchange = () => send('volume', [slider.value], true);
   main.querySelectorAll('[data-login]').forEach(el => mountLogin(el));
+  main.querySelectorAll('[data-cloud]').forEach(el => mountCloud(el));
   main.querySelectorAll('[data-pair-start]').forEach(el => el.onclick = () => startPairing(el));
   if (state.status) applyStatus(state.status);
 }
@@ -533,6 +549,17 @@ async function mountLogin(block) {
     ev.target.disabled = false; led.className = 'led';
     showToast(res.message || (res.ok ? t('done') : t('failed')), res.ok ? 'ok' : 'err');
     if (res.ok) { box.querySelectorAll('input[type=password]').forEach(i => i.value = ''); setTimeout(() => state.device && openDevice(state.device.id), 800); }
+  };
+}
+function mountCloud(block) {
+  const adapter = block.dataset.cloud, devId = state.device.id;
+  block.querySelector('.cloud-no').onclick = () => { showToast(t('cloudKept')); loadDevices(); };
+  block.querySelector('.cloud-yes').onclick = async (ev) => {
+    ev.target.disabled = true; led.className = 'led busy';
+    const {data: res} = await api(`/api/cloud/${encodeURIComponent(adapter)}`, {method:'POST', body: JSON.stringify({allow: true})});
+    ev.target.disabled = false; restoreLed();
+    showToast(res.ok ? t('cloudAllowed') : (res.message || t('failed')), res.ok ? 'ok' : 'err');
+    if (res.ok) setTimeout(() => state.device && openDevice(devId), 1500);
   };
 }
 async function startPairing(btn) {
@@ -644,7 +671,7 @@ function restoreLed() { if (pending) return; led.className = state.view === 'rem
 function applyStatus(res) {
   // a key press often returns partial state (volume only): keep what we knew about power/app
   const s = {...((state.status && state.status.data) || {}), ...(res.data || {})};
-  state.status = {ok: res.ok, message: res.message, data: s}; const el = $('#status'); if (!el) return;
+  state.status = {ok: res.ok, message: res.message, data: s, needs_cloud_consent: res.needs_cloud_consent}; const el = $('#status'); if (!el) return;
   const power = s.power ?? s.on ?? s.state ?? s.reachable;
   if (!pending) led.className = ledClass(s);
   const bits = [];
@@ -654,7 +681,7 @@ function applyStatus(res) {
   if (s.volume !== undefined && s.volume !== null) bits.push(`<span>${h('sVolume')} <b>${esc(s.volume)}</b>${s.muted ? ' ' + h('sMuted') : ''}</span>`);
   if (s.player_state || s.media_state) bits.push(`<span>${h('sMedia')} <b>${esc(s.player_state || s.media_state)}</b></span>`);
   if (s.battery !== undefined) bits.push(`<span>${h('sBattery')} <b>${esc(s.battery)}%</b></span>`);
-  el.innerHTML = bits.join('') || `<span>${esc(res.message || '')}</span>`;
+  el.innerHTML = bits.join('') || (res.needs_cloud_consent ? '' : `<span>${esc(res.message || '')}</span>`);
   const slider = $('#vol'); if (slider && s.volume !== undefined) slider.value = s.volume;
 }
 

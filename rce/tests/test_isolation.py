@@ -52,3 +52,20 @@ def test_keyring_is_fake(fake_keyring):
     secrets.set_secret("probe", {"x": 1})
     assert fake_keyring == {"probe": {"x": 1}}
     assert secrets.get_secret("fritz") is None      # the real store may hold one; tests must not see it
+
+
+def test_sidecars_are_fakes(fake_sidecars):
+    """A real helper would talk to a vendor cloud with whatever login the test put in the fake keyring."""
+    from rce import sidecar
+    from rce.adapters import REGISTRY, load
+    for name in sorted(REGISTRY):
+        env = load(name).sidecar
+        if env:
+            cmd = sidecar.command(env)
+            assert "fakes" in Path(cmd[1]).parts, f"sidecar '{env}' of {name} is not replaced in tests: {cmd}"
+
+
+def test_consent_file_is_inside_the_test_home(isolated_home):
+    from rce import cloud
+    assert cloud._file() == isolated_home / "consent.json"
+    assert not cloud.is_allowed("alexa"), "tests must start without any cloud consent"

@@ -45,6 +45,27 @@ Rules that keep the CLI and SKILL.md honest:
   (OS keyring via `keyring`). Prefer storing a derived token or local key over the password; store
   the password only when the protocol needs it on every connection (Kasa/Tapo, WinRM, TR-064).
   `rce login` refuses to run without a TTY, so this code never runs from Claude.
+- **Cloud use**: local first. If any part of the adapter talks to a vendor's servers, declare it
+  in a class attribute, because the user decides about it (SKILL.md rule 3, `rce/cloud.py`):
+  ```python
+  cloud = {"use": "control",            # or "fallback" (local first) or "setup" (one-time key download)
+           "provider": "Amazon (Alexa)", "official": False,
+           "why": "one sentence: why there is no local way",
+           "summary": "plain language for the user: what travels where, what login, what can break"}
+  ```
+  `control` adapters are refused by `rce.api` until `rce cloud allow <adapter>`; also check
+  `cloud.blocked(type(self))` in your own request path. `fallback` adapters must test
+  `cloud.is_allowed(self.name)` before leaving the local route. Do not build a cloud adapter for a
+  device that has a usable local API. Set `login_on_phone = False` when the login asks for an
+  account password that guards more than the devices (the phone remote is plain HTTP).
+- **Sidecar environments**: when the library needs a newer Python than rce's minimum, start
+  `requirements-<extra>.txt` with `# python>=3.13`. `bootstrap.py` then installs it into
+  `scripts/.venv-<extra>` (an installed interpreter if one is new enough, otherwise one fetched by
+  uv). Put the library calls into `scripts/rce/sidecars/<extra>_helper.py`, a stand-alone script
+  speaking JSON lines (`rce/sidecar.py`), set `sidecar = "<extra>"` on the adapter and override
+  `dependency_missing()` with `sidecar.ready(...)`. The API contract is then checked inside that
+  environment. Tests never start a real helper: add a stand-in under `tests/fakes/` and register
+  it in the `fake_sidecars` fixture. `alexa.py` is the example.
 - **Dangerous actions** (`shutdown`, `reboot`, `run`, factory reset ...) get `confirm=True`.
   The CLI refuses them without `--yes`; SKILL.md tells Claude to ask the user first.
 - **Timeouts everywhere**: wrap network calls in `asyncio.wait_for(..., 10)`; a scan or action

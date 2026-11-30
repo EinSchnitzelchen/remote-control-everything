@@ -10,11 +10,12 @@ Table of contents
 - [Tiers](#tiers)
 - [TVs and streaming boxes](#tvs-and-streaming-boxes): Android TV / Google TV, Google Cast, Samsung Tizen, LG webOS, Sony Bravia, Fire TV, Apple TV, Vestel (Telefunken, Toshiba ...)
 - [Audio](#audio): Sonos, Denon / Marantz / HEOS, generic DLNA
-- [Lights, plugs, relays](#lights-plugs-relays): Philips Hue, Shelly, Tasmota, ESPHome, TP-Link Kasa / Tapo
+- [Lights, plugs, relays](#lights-plugs-relays): Philips Hue, Shelly, Tasmota, ESPHome, TP-Link Kasa / Tapo, Sonoff / eWeLink
 - [Robot vacuums](#robot-vacuums): Roborock, Xiaomi / Dreame (miIO), iRobot Roomba, Ecovacs
 - [Computers and consoles](#computers-and-consoles): Windows PC, Linux / macOS host, PlayStation, Xbox
 - [Network gear](#network-gear): FRITZ!Box, other routers
-- [Detected but not controlled](#detected-but-not-controlled): phones, Echo, Tuya, eWeLink, Matter, HomeKit, printers, NAS
+- [Cloud-controlled, by agreement](#cloud-controlled-by-agreement): Amazon Echo / Alexa
+- [Detected but not controlled](#detected-but-not-controlled): phones, Tuya, Matter, HomeKit, Blink, Ring, printers, NAS
 - [Discovery internals](#discovery-internals)
 
 ## Tiers
@@ -22,11 +23,26 @@ Table of contents
 | Tier | Meaning | Classes |
 |---|---|---|
 | 1 | Local control, no account, pairing at most | Wake-on-LAN, Cast, Android TV remote, Samsung, LG, Vestel (Telefunken, Toshiba ...), Hue, Shelly, Tasmota, ESPHome, Sonos, Denon, DLNA, Roomba (fw 2.x), Windows/Linux hosts, FRITZ!Box |
-| 2 | Local control after a one-time vendor login or console PIN | Apple TV, Fire TV (ADB), Sony Bravia (PSK), Kasa/Tapo, Roborock, Xiaomi miIO, PlayStation, Xbox |
-| 3 | Detected and explained, no adapter | Echo, Tuya, eWeLink, Matter, HomeKit, Ecovacs, printers, NAS, phones |
+| 2 | Local control after a one-time vendor login or console PIN | Apple TV, Fire TV (ADB), Sony Bravia (PSK), Kasa/Tapo, Roborock, Xiaomi miIO, Sonoff / eWeLink, PlayStation, Xbox |
+| C | No local way in: control through the vendor's cloud, only after the user agreed at setup | Amazon Echo / Alexa |
+| 3 | Detected and explained, no adapter | Tuya, Matter, HomeKit, Ecovacs, Blink, Ring, printers, NAS, phones |
 
 "Login" in Tier 2 always means: the user runs `rce login <adapter>` in their own terminal, the
 adapter fetches a local key or token, and only that key is stored. Passwords are not persisted.
+
+**Local first, cloud by agreement.** rce prefers the local way wherever one exists. An adapter
+that touches a vendor cloud declares it (`cloud` in the adapter class, shown by `rce cloud list`
+and in `capabilities`), in one of three forms:
+
+| use | what goes through the cloud | gate |
+|---|---|---|
+| `setup` | one download of keys at login (eWeLink) | the login, which the user performs themselves |
+| `fallback` | commands, but only when the device does not answer locally (Roborock MQTT) | off until `rce cloud allow <adapter>` |
+| `control` | every command (Alexa) | the adapter is refused entirely until `rce cloud allow <adapter>` |
+
+Consent is recorded in `~/.rce/consent.json` after the user said yes to a plain description of
+what happens (which company, official or not, what login). `rce cloud revoke <adapter>` takes it
+back, `rce logout <adapter>` removes the stored sign-in.
 
 ## TVs and streaming boxes
 
@@ -185,6 +201,15 @@ adapter fetches a local key or token, and only that key is stored. Passwords are
 - Power-on: always on.
 - Risk: low; well maintained.
 
+### Sonoff / eWeLink (`ewelink`) - Tier 2
+
+- Discovery: mDNS `_ewelink._tcp.local.`; the TXT record carries the device id and its (encrypted) state. The HTTP port is announced there (8081 by default, 8080 on some models).
+- Library: none; AES-128-CBC with `cryptography`, HTTP POST `/zeroconf/<command>`.
+- Login: `rce login ewelink` (terminal or the phone form) downloads the device keys from the eWeLink account once; the password is not stored. DIY-mode devices need no login.
+- Capabilities: on / off / toggle per channel, status, dimmer level where the device has one.
+- Cloud use: `setup` only. After the key download everything is local.
+- Risk: medium; the protocol is community-documented, and eWeLink can change its login.
+
 ## Robot vacuums
 
 ### Roborock (`roborock`) - Tier 2
@@ -194,6 +219,7 @@ adapter fetches a local key or token, and only that key is stored. Passwords are
 - Login: `rce login roborock` once (e-mail code or password) fetches the home data; stored are the username, `user_data` tokens, each robot's `duid`, `local_key`, model and rooms. The password is not stored. `devices` / `select` bind a LAN IP to one robot of the account. Dyad/Zeo (A01/B01) are MQTT-only.
 - Capabilities: start/stop/pause, return to dock, fan speed, room (segment) clean, status, consumables. Maps need the cloud.
 - Power-on: always on.
+- Cloud use: `fallback`. The login fetches the local key; commands go to the robot directly. The route through Roborock's MQTT servers is used only when the robot does not answer locally, and only after `rce cloud allow roborock`.
 - Risk: medium; cloud login flows change.
 
 ### Xiaomi / Dreame / Yeelight, miIO (`miio`) - Tier 2
@@ -266,14 +292,27 @@ adapter fetches a local key or token, and only that key is stored. Passwords are
 
 Detected as `router` by default-gateway position and SSDP `InternetGatewayDevice`. Only Wake-on-LAN relay is offered; vendor APIs (UniFi, OpenWrt, Speedport) are out of scope for v1.
 
+## Cloud-controlled, by agreement
+
+### Amazon Echo / Alexa (`alexa`) - Tier C
+
+- Why cloud: an Echo offers nothing to the local network. Its one open port (TCP 55443) requires a client certificate only Amazon's services hold; Echo Show models add Spotify Connect and a Netflix endpoint, neither of which controls the device. Amazon states that ADB is not available on Echo Show.
+- Discovery: Amazon OUI, TCP 55443, hostnames `echo-*` / `amazon-*`. Blink and Ring devices share the OUI and are told apart by their TLS certificate.
+- Library: `aioamazondevices` 18.x (Apache-2.0, the library behind Home Assistant's "Alexa Devices"). It needs Python 3.13+, so it is installed into its own environment (`scripts/.venv-alexa`) and driven through `rce/sidecars/alexa_helper.py`; see "Sidecar environments" in `adding-an-adapter.md`.
+- Consent: `rce cloud allow alexa`, after the user heard what it means: commands travel PC -> Amazon -> Echo, it needs internet, and it is the Alexa app's interface, not a published API, so Amazon may change it, demand a new login, or object to its use.
+- Login: `rce login alexa` in the user's own terminal: e-mail, password, and the 6-digit code of an authenticator app. Amazon's two-step verification must use an app for this; SMS codes do not work. Stored in the OS credential store: the tokens, cookies and device key Amazon issues for this registration (split over several entries because of their size) and the account's device list. The password is used once and not kept. Amazon shows the registration in the account's device list, where the user can remove it. The login form is deliberately not offered on the phone remote: it is served over plain HTTP.
+- Capabilities: speak, announce, `ask` (a request handled as if spoken, which reaches every device linked in the Alexa app), volume, play / pause / stop / next / previous, music by search phrase, routines, do-not-disturb, status (online, volume, what is playing).
+- Linking: Amazon does not tell which account device has which MAC address, so a LAN device is tied to an account device by name: automatically with one Echo, otherwise `do <echo> devices` and `do <echo> link "<name>"`.
+- Power-on: always on.
+- Risk: high for an adapter. Unofficial interface; Amazon rate-limits and occasionally asks to approve a sign-in or to log in again. Maturity `mock` until confirmed with a real account; amazon.de is expected to work (the library follows the account's marketplace) but has not been confirmed here.
+
 ## Detected but not controlled
 
 | Class | How we know | Why no control |
 |---|---|---|
 | Phones / tablets | iOS lockdown port 62078, randomized MACs, hostnames `android-*`, `iphone` | No LAN control API by design |
-| Amazon Echo | OUI Amazon, TCP 55443, mDNS `_occam._udp`, `_matter._tcp` (Echo is a Matter controller) | Alexa is cloud-controlled; no local API |
+| Blink, Ring | OUI Amazon plus a TLS certificate naming Blink (immedia-semi) or Ring | Cloud-only cameras and doorbells; no adapter yet (they would fall under the cloud rule above) |
 | Tuya / Smart Life | OUI Tuya | Needs the device `local_key` from the Tuya cloud; planned for a later version via `tinytuya` |
-| Sonoff / eWeLink | mDNS `_ewelink._tcp.local.` | LAN mode needs the device key from the eWeLink app |
 | Matter devices | mDNS `_matter._tcp`, `_matterc._udp` | Need a Matter controller with commissioning (BLE); `matterjs-server` under Node is the route, out of scope for v1 |
 | HomeKit accessories | mDNS `_hap._tcp` | HomeKit pairing requires a controller; many are also Matter or vendor-API devices |
 | Printers | mDNS `_ipp`, `_printer`, `_pdl-datastream`; ports 631/9100 | Nothing worth controlling remotely |

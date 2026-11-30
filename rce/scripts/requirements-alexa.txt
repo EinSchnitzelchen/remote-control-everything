@@ -1,0 +1,6 @@
+# python>=3.13
+# The line above puts this extra into its own environment (scripts/.venv-alexa): the library needs
+# a newer Python than rce itself. bootstrap.py creates it (uv fetches a matching Python when none
+# is installed) and the alexa adapter talks to a helper process running there.
+# Version ranges = what the adapter was written and contract-tested against (see tests/test_contracts.py).
+aioamazondevices>=18.0,<19

@@ -59,7 +59,8 @@ def test_states_and_ordered_steps(registry, inventory, make_device, fake_keyring
     assert onboard.needed_extras(devs) == {"heavy": ["amp"]}
     rep = onboard.build(devs, inventory, warnings=[{"code": "vpn_route", "message": "VPN is active", "hint": "disconnect"}],
                         remote={"running": False, "urls": ["http://x"]})
-    assert rep["counts"] == {"ready": 1, "needs_pairing": 1, "needs_login": 2, "unavailable": 1, "unsupported": 1}
+    assert rep["counts"] == {"ready": 1, "needs_pairing": 1, "needs_login": 2, "needs_cloud": 0, "unavailable": 1,
+                             "unsupported": 1}
     assert rep["summary"].startswith("6 devices: 1 ready, 3 need a one-time step")
     kinds = [s["kind"] for s in rep["next_steps"]]
     assert kinds == ["fix", "pair", "login", "login", "remote"]          # fix the network first, the remote last

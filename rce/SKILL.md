@@ -4,11 +4,12 @@ description: >
   Remote Control Everything - scan the user's own local network, identify what is on it (TVs,
   streaming boxes, speakers, lights, plugs, robot vacuums, consoles, PCs, printers) and control the
   devices that offer a local API: power, volume, apps, playback, lights, cleaning runs, Wake-on-LAN,
-  remote commands on their own PCs. Use this skill whenever the user wants to find, list, identify,
+  remote commands on their own PCs. Devices without any local API (Amazon Echo / Alexa) can be
+  controlled through the vendor's cloud once the user agreed to that. Use this skill whenever the user wants to find, list, identify,
   wake, switch, pair with or remote-control any device in their home or office network, asks "what
   is on my network", wants a remote for their TV or vacuum from the terminal, or mentions
   Chromecast, Android TV, Samsung/LG/Sony/Telefunken/Toshiba TV, Apple TV, Hue, Shelly, Tasmota, ESPHome, Kasa,
-  Sonos, Denon, Roborock, Roomba, PlayStation, Xbox, FRITZ!Box or Wake-on-LAN - even when they do
+  Sonos, Denon, Roborock, Roomba, PlayStation, Xbox, FRITZ!Box, Alexa / Echo, Sonoff or Wake-on-LAN - even when they do
   not say "scan" or "remote control" explicitly.
 compatibility: Python 3.11+, Windows/macOS/Linux, same LAN as the devices. Creates its own venv.
 ---
@@ -25,20 +26,32 @@ plain language. Run every command from the skill directory as
 1. **Own network only.** Scan and control only the network the user's machine is on and only
    devices the user owns or administers. If the user asks to scan or control someone else's
    network, decline.
-2. **No bypassing.** Every adapter uses the manufacturer's intended local API and its consent
-   step (PIN on screen, button press, account login). Never try default passwords, brute force,
-   exploits or "workarounds" when a device refuses. Report the refusal and the official way in.
-3. **Codes shown on a device may go through chat; passwords never.** A 6-digit TV code or a Hue
+2. **No bypassing.** Every adapter uses an interface the manufacturer built for its own apps
+   and its consent step (PIN on screen, button press, account login). Never try default
+   passwords, brute force, exploits or "workarounds" when a device refuses. Report the refusal
+   and the proper way in.
+3. **Local first; cloud only by agreement.** Prefer the local way whenever one exists. When a
+   device has no local control at all (Amazon Echo), or the local way is clearly limited, a
+   cloud route through the user's own vendor account is allowed, but only after you have agreed
+   it with the user during setup. Before the first use of a cloud adapter, tell them in plain
+   words: which company's cloud the commands go through, whether the interface is official or
+   an unofficial one that can stop working, what login it needs, and that it only works with
+   internet. `capabilities` carries this as `cloud` (text is ready to relay). After their
+   explicit yes run `rce cloud allow <adapter>`; without it every action of that adapter is
+   refused with `needs_cloud_consent`. Never grant it on your own, and do not re-ask once it is
+   granted (`rce cloud list` shows the state; `rce cloud revoke <adapter>` takes it back).
+4. **Codes shown on a device may go through chat; passwords never.** A 6-digit TV code or a Hue
    button press is single-use and visible to the user, so they can tell you and you pass it to
    `rce pair --pin`. Account passwords, router passwords and Windows credentials are different:
    never ask for them, never accept them if offered, never repeat them. Those go through
    `rce login <adapter>`, which the **user runs in their own terminal**; it prompts with getpass.
-4. **Confirm-first actions.** Actions marked `"confirm": true` in `capabilities` (shutdown,
+5. **Confirm-first actions.** Actions marked `"confirm": true` in `capabilities` (shutdown,
    reboot, `run` on a PC, delete-like things) need the user's explicit yes **for that specific
    command**. Show the exact command, wait for the yes, then re-run with `--yes`. For `run`,
    show the exact shell command that will execute on the remote PC.
-5. **Be honest about reach.** Some device classes are listed but not controllable (phones,
-   Echo, Tuya, printers). Say so and explain why in one sentence; do not improvise hacks.
+6. **Be honest about reach.** Some device classes are listed but not controllable (phones,
+   printers, devices whose only route is a cloud nobody has agreed to). Say so and explain why
+   in one sentence; do not improvise hacks.
 
 ## Workflow
 
@@ -50,12 +63,18 @@ python scripts/rce.py onboard
 
 Scans, installs only the packages the found devices need (one run; `--no-install` just lists
 them), and returns one JSON document: `summary`, `devices` grouped into `ready`,
-`needs_pairing`, `needs_login`, `unavailable`, `unsupported`, any `warnings` about the network
-(VPN, public network profile, blocked multicast), whether the phone remote runs, and
-`next_steps` in the order to do them. Tell the user the summary in one or two sentences, then
-walk through `next_steps` one at a time: network fixes first, then pairings (codes may come
-through chat), then logins (the user types those themselves), `optional` steps only if they
-want the fuller control, the phone remote last. Use this whenever the inventory is empty or the
+`needs_pairing`, `needs_login`, `needs_cloud`, `unavailable`, `unsupported`, any `warnings`
+about the network (VPN, public network profile, blocked multicast), whether the phone remote
+runs, and `next_steps` in the order to do them. Tell the user the summary in one or two
+sentences, then walk through `next_steps` one at a time: network fixes first, then pairings
+(codes may come through chat), then logins (the user types those themselves), then `cloud`
+steps, `optional` steps only if they want the fuller control, the phone remote last.
+
+A `cloud` step is a decision, not a task (rule 3): devices in `needs_cloud` have no local way
+in. Say what the step's `explain` text says, in the user's language and without softening the
+"unofficial, may stop working" part, and ask. Yes: `rce cloud allow <adapter>`, then
+`rce setup <adapter>` and the login as printed. No: leave the devices listed as not set up and
+do not bring it up again. Nothing is installed or sent for such an adapter before the yes. Use this whenever the inventory is empty or the
 user asks for setup; for a quick look at an already set-up home, `list` or `discover` is enough.
 
 ### 1. Scan
@@ -87,7 +106,16 @@ Lists each adapter with `available` (packages installed?), `paired`, `actions` a
   what gets installed, then run it; no confirmation needed for pip installs into the skill's
   own venv).
 - `rce pair <id>` - one-time pairing (see below).
-- `rce login <adapter>` - user runs it themselves (rule 3).
+- `rce login <adapter>` - user runs it themselves (rule 4). `rce logout <adapter>` removes it.
+- `rce cloud allow <adapter>` - only after the user said yes to what the adapter's `cloud`
+  entry describes (rule 3). An action of such an adapter without it returns
+  `needs_cloud_consent` (exit code 7) and sends nothing.
+
+Amazon Echo: after consent and `rce login alexa`, `do <echo> speak <text>`, `announce`,
+`volume 30`, `play` / `pause` / `next`, `music <phrase>`, `routine <name>`, and
+`ask <request>`, which is handled as if spoken to Alexa and therefore reaches everything linked
+in the user's Alexa app (plugs, lights, thermostats of other brands). With several Echos, rce
+needs to know which is which once: `do <echo> devices`, then `do <echo> link "<name>"`.
 
 ### 3. Pairing (TVs, Apple TV, Hue, Roomba, ESPHome ...)
 

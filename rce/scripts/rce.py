@@ -257,12 +257,100 @@ def cmd_login(args) -> int:
     if login is None:
         print(f"adapter '{args.adapter}' has no login step")
         return 0
+    from rce import cloud
+    if cloud.blocked(cls):
+        import textwrap
+        info = cloud.describe(cls) or {}
+        print(f"{cls.label}\n")
+        print(textwrap.fill(info.get("summary", ""), 92))
+        try:
+            answer = input(f"\nControl these devices through {info.get('provider')}? [y/N] ").strip().lower()
+        except EOFError:                      # nobody there to answer (NUL counts as a terminal on Windows): a no
+            answer = ""
+        if answer not in ("y", "yes", "j", "ja"):
+            print("Nothing was changed.")
+            return 1
+        cloud.allow(args.adapter, via="terminal")
+        print()
     missing = cls.dependency_missing()
     if missing:
         import bootstrap
         bootstrap.install_extra(cls.extra or args.adapter)
     ok = login()
     return 0 if ok else 1
+
+
+def cmd_logout(args) -> int:
+    """Remove the stored login of an adapter (tokens, keys). A cloud consent is revoked separately."""
+    from rce import secrets, sidecar
+    from rce.adapters import AdapterNotFound, load
+    try:
+        cls = load(args.adapter)
+    except AdapterNotFound:
+        out({"ok": False, "message": f"unknown adapter '{args.adapter}'"}, f"unknown adapter '{args.adapter}'")
+        return 2
+    if not cls.login_key:
+        out({"ok": True, "message": f"adapter '{args.adapter}' stores no account login"},
+            f"adapter '{args.adapter}' stores no account login")
+        return 0
+    if cls.sidecar:
+        sidecar.shared(cls.sidecar).stop()
+    removed = secrets.delete_secret(cls.login_key)
+    text = f"stored login for '{args.adapter}' removed" if removed else f"no stored login for '{args.adapter}'"
+    hint = None
+    if removed and cls.cloud:
+        hint = (f"The sign-in also exists on {cls.cloud.get('provider')}'s side (listed as a device or app in the "
+                f"account); remove it there to end it completely.")
+    out({"ok": True, "removed": removed, "message": text, "hint": hint}, text + (f"\n{hint}" if hint else ""))
+    return 0
+
+
+def cmd_cloud(args) -> int:
+    """Which adapters use a vendor cloud, and the user's consent for them (SKILL.md rule 3)."""
+    import textwrap
+    from rce import cloud
+    if args.cloud_cmd == "list":
+        rows = cloud.listing()
+        lines = []
+        for r in rows:
+            state = {"control": "all control through the cloud", "fallback": "local first, cloud as fallback",
+                     "setup": "cloud only for the one-time login"}.get(r["use"], r["use"])
+            consent = ("allowed" if r.get("consented") else "NOT allowed") if r["consent_required"] else "no consent needed"
+            lines.append(f"{r['adapter']:<12} {r['provider']:<22} {state:<34} {consent}")
+        out({"ok": True, "adapters": rows}, "\n".join(lines) or "no adapter uses a cloud")
+        return 0
+    if args.cloud_cmd == "allow":
+        res = cloud.allow(args.adapter, via="cli")
+        if res.get("ok") and (res.get("cloud") or {}).get("consented"):
+            from rce.adapters import load
+            cls = load(args.adapter)
+            steps = []
+            if cls.dependency_missing():
+                steps.append(f"rce setup {cls.extra or args.adapter}")
+            if cls.needs_login:
+                steps.append(f"rce login {args.adapter}   (the user runs this in their own terminal)")
+            res["next_steps"] = steps
+        human = res["message"] + "".join(f"\nnext: {s}" for s in res.get("next_steps", []))
+        out(res, human)
+        return 0 if res.get("ok") else 2
+    if args.cloud_cmd == "revoke":
+        res = cloud.revoke(args.adapter)
+        out(res, res["message"] + (f"\n{res['hint']}" if res.get("hint") else ""))
+        return 0
+    if args.cloud_cmd == "show":
+        from rce.adapters import AdapterNotFound, load
+        try:
+            info = cloud.describe(load(args.adapter))
+        except AdapterNotFound:
+            info = None
+        if info is None:
+            out({"ok": False, "message": f"'{args.adapter}' is unknown or uses no cloud"},
+                f"'{args.adapter}' is unknown or uses no cloud")
+            return 2
+        out({"ok": True, **info}, f"{info['provider']} ({'official API' if info.get('official') else 'unofficial interface'})"
+                                  f"\n\n{textwrap.fill(info.get('summary', ''), 92)}")
+        return 0
+    return 2
 
 
 def cmd_do(args) -> int:
@@ -274,6 +362,9 @@ def cmd_do(args) -> int:
         out(payload, f"'{args.action}' is a confirm-first action. Re-run with --yes once the user agreed.")
     elif code == 3:
         out(payload, f"No adapter can do '{args.action}'. " + "; ".join(payload.get("problems", [])))
+    elif code == 7:
+        out(payload, f"{payload['message']}.\n\n{(payload.get('cloud') or {}).get('summary', '')}\n\n"
+                     f"If you agree: rce cloud allow {payload['adapter']}")
     else:
         out(payload, payload.get("message", "") + (f"  ({payload['hint']})" if payload.get("hint") and not payload.get("ok") else ""))
     return code
@@ -596,6 +687,19 @@ def build_parser() -> argparse.ArgumentParser:
     lg = sub.add_parser("login", help="interactive vendor/device login (run in your own terminal)")
     lg.add_argument("adapter")
     lg.set_defaults(func=cmd_login)
+
+    lo = sub.add_parser("logout", help="remove an adapter's stored login")
+    lo.add_argument("adapter")
+    lo.set_defaults(func=cmd_logout)
+
+    cl = sub.add_parser("cloud", help="adapters that use a vendor cloud, and the user's consent for them")
+    clsub = cl.add_subparsers(dest="cloud_cmd", required=True)
+    clsub.add_parser("list", help="cloud use and consent state of every adapter")
+    for verb, text in (("show", "what agreeing would mean"), ("allow", "record the user's consent"),
+                       ("revoke", "take the consent back")):
+        cv = clsub.add_parser(verb, help=text)
+        cv.add_argument("adapter")
+    cl.set_defaults(func=cmd_cloud)
 
     do = sub.add_parser("do", help="run an action")
     do.add_argument("device")

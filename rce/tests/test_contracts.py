@@ -15,8 +15,19 @@ NO_LIBRARY = {"shelly", "tasmota", "vestel", "ssh_host"}
 
 
 @pytest.mark.parametrize("name", sorted(REGISTRY))
-def test_contract_matches_installed_library(name):
+def test_contract_matches_installed_library(name, monkeypatch):
     cls = load(name)
+    if cls.sidecar:
+        # the library lives in its own environment; check it there, not against the test stand-in
+        from rce import sidecar
+        monkeypatch.setattr(sidecar, "OVERRIDES", {})
+        if not sidecar.ready(cls.sidecar):
+            pytest.skip(f"environment for {name} not installed (rce setup {cls.extra})")
+        checks = contract.check_adapter(cls)
+        assert checks, f"{name} wraps a library but declares no api_contract"
+        bad = [f"{c.entry}  ->  {c.status}: {c.detail}" for c in checks if c.status != contract.OK]
+        assert not bad, f"{name}: contract does not match the library in its environment:\n  " + "\n  ".join(bad)
+        return
     if cls.dependency_missing():
         pytest.skip(f"library for {name} not installed")
     checks = contract.check_adapter(cls)

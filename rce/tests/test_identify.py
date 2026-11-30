@@ -40,6 +40,8 @@ def test_echo_show_is_amazon_echo_not_matter():
     ident = identify(h)
     assert ident.device_class == "amazon_echo"
     assert "cast" not in ident.adapters      # port-only evidence must not add adapters
+    assert ident.adapters == ["alexa"] and ident.needs_login     # cloud adapter; gated by consent, not by identify
+    assert "cloud" in ident.note
 
 
 def test_fritzbox_gateway():

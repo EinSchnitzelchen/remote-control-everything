@@ -132,7 +132,25 @@ def test_select_binds_duid(make_device, inventory, secrets, rpc):
     assert res.ok and rpc.local_calls[-1] == "D2"
 
 
+def test_cloud_fallback_is_off_until_the_user_agreed(adapter, secrets, rpc, monkeypatch):
+    secrets["roborock"] = LOGIN
+    used = []
+
+    async def local(self, robot):
+        raise ConnectionError("no route")
+
+    async def cloud(self, stored, robot):
+        used.append(robot["duid"])
+        return rpc, None
+    monkeypatch.setattr(Adapter, "_local_rpc", local)
+    monkeypatch.setattr(Adapter, "_cloud_rpc", cloud)
+    res = asyncio.run(adapter.do("pause", []))
+    assert not res.ok and used == [] and "rce cloud allow roborock" in res.message and res.hint
+
+
 def test_cloud_fallback_when_local_fails(adapter, secrets, rpc, monkeypatch):
+    from rce import cloud as consent
+    consent.allow("roborock", via="test")
     secrets["roborock"] = LOGIN
     used = []
 

@@ -25,6 +25,16 @@ class Adapter(BaseAdapter):
     import_check = "roborock"
     needs_login = True
     login_key = "roborock"
+    cloud = {
+        "use": "fallback",
+        "provider": "Roborock",
+        "official": False,
+        "why": "The robot's local key is only available from the Roborock account.",
+        "summary": ("The login fetches the robot's local key from the Roborock account once; after that rce "
+                    "talks to the robot directly in the home network. Only when the robot does not answer "
+                    "locally can commands go through Roborock's servers (MQTT, the route the Roborock app "
+                    "uses) instead, and only if the user agreed to that."),
+    }
     # Several of these modules are semi-internal (roborock.devices.*, v1_protocol): they are exactly
     # what a python-roborock upgrade is most likely to break, so every one is listed.
     api_contract = [
@@ -233,6 +243,11 @@ class Adapter(BaseAdapter):
             rpc, closer = await self._local_rpc(robot)
             return rpc, closer, "local"
         except Exception as exc:
+            from .. import cloud
+            if not cloud.is_allowed(self.name):
+                raise ConnectionError(
+                    f"the robot does not answer in the local network ({type(exc).__name__}); the route through "
+                    f"Roborock's cloud is off until the user agreed (rce cloud allow roborock)") from exc
             _LOGGER.debug("local connection failed (%s), trying MQTT", exc)
         rpc, closer = await self._cloud_rpc(stored, robot)
         return rpc, closer, "mqtt"
