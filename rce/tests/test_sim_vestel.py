@@ -49,6 +49,10 @@ def test_status_reads_power_state_and_model(tv_factory):
 def test_keys_arrive_in_the_documented_form(tv_factory):
     sim, tv = tv_factory()
     assert do(tv, "ok").ok and do(tv, "home").ok and do(tv, "key", "1048").ok
+    import time
+    deadline = time.monotonic() + 3                 # the simulator books a key a moment after it answered
+    while len(sim.keys) < 3 and time.monotonic() < deadline:
+        time.sleep(0.05)
     assert sim.keys == [KEYS["ok"], KEYS["home"], 1048]
     method, path, ctype, body = sim.requests[0]
     assert (method, path) == ("POST", "/apps/SmartCenter")

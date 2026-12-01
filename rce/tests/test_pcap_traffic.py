@@ -171,6 +171,8 @@ def test_tuya_beacon_plain_and_encrypted():
     summary, fields = traffic.decode("tuya", _tuya_frame(json.dumps(info).encode()))
     assert summary == "Tuya beacon, protocol 3.3" and fields["device_id"] == "bf00aa" and fields["encrypted"] is False
 
+    # the encrypted form is only decoded where an adapter extra brought `cryptography` along
+    pytest.importorskip("cryptography", reason="needs cryptography (an adapter extra)")
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
     raw = json.dumps(info).encode()
     pad = 16 - len(raw) % 16

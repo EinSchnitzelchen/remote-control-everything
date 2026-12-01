@@ -8,6 +8,9 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from sims.upnp_renderer import PortBusy, UpnpRenderer
+from tests.helpers import needs
+
+pytestmark = needs("async_upnp_client")
 
 URL = "http://127.0.0.1:9/media/song.mp3"
 

@@ -10,7 +10,9 @@ import json
 
 import pytest
 
-from sims.ewelink import EweLinkSim, PortBusy
+pytest.importorskip("cryptography", reason="needs cryptography (the ewelink extra)")
+
+from sims.ewelink import EweLinkSim, PortBusy  # noqa: E402
 
 SERVICE = "_ewelink._tcp.local."
 KEY = "sim-device-key-0001"

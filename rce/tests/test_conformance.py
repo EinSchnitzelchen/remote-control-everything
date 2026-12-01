@@ -39,7 +39,7 @@ from pathlib import Path
 import pytest
 
 from rce.adapters import REGISTRY, load
-from rce.adapters.base import Action, Result
+from rce.adapters.base import Action, MissingDependency, Result
 from rce.inventory import Inventory
 from rce.models import Device
 
@@ -90,6 +90,10 @@ def run(coro, budget: float):
         res = asyncio.run(asyncio.wait_for(coro, timeout=budget + 10))
     except asyncio.TimeoutError:
         pytest.fail(f"hung for more than {budget + 10:.0f} s")
+    except MissingDependency as exc:
+        # an adapter whose basic actions are stdlib-only (import_check = None) but whose library is
+        # needed for this action: nothing to conform to without it
+        pytest.skip(f"library not installed: {exc}")
     except Exception as exc:  # the rule: adapters return Results, they do not raise
         pytest.fail(f"raised {type(exc).__name__}: {exc}")
     elapsed = time.perf_counter() - t0

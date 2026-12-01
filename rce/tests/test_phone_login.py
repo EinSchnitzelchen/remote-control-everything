@@ -55,6 +55,7 @@ def test_a_device_login_is_stored_for_the_page_it_was_sent_from(make_device, inv
         seen.append(psk)
         return {"model": "KD-55", "name": "Bravia"}
     monkeypatch.setattr(Adapter, "_verify", classmethod(verify))
+    monkeypatch.setattr(Adapter, "dependency_missing", classmethod(lambda cls: None))    # the library is not the subject
 
     res = api.login_submit("sony_bravia", {"psk": "1234"})
     assert not res["ok"] and "device's page" in res["message"] and seen == []

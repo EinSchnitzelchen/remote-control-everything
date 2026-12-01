@@ -8,6 +8,9 @@ import json
 import pytest
 
 from rce.adapters.ewelink import Adapter, decrypt_data, encrypt_data
+from tests.helpers import needs
+
+pytestmark = needs("cryptography")
 
 KEY = "0123456789abcdef0123456789abcdef"
 

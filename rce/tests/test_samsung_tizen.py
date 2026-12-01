@@ -8,6 +8,9 @@ import types
 import pytest
 
 from rce.adapters.base import PairContext
+from tests.helpers import needs
+
+pytestmark = needs("aiohttp")          # samsungtvws itself is mocked; the adapter also imports aiohttp
 
 
 class FakeRemote:

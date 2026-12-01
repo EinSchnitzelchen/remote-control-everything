@@ -4,6 +4,9 @@ import asyncio
 import pytest
 
 from rce.adapters.roborock import Adapter, FAN_SPEEDS
+from tests.helpers import needs
+
+pytestmark = needs("roborock")
 
 
 class FakeRpc:

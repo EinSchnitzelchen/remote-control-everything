@@ -185,6 +185,7 @@ def test_login_form_and_submit_through_server(server, monkeypatch):
         seen.update(values)
         return True, "stored keys for 1 device(s)"
     monkeypatch.setattr(ewelink.Adapter, "login_with", classmethod(fake_login_with))
+    monkeypatch.setattr(ewelink.Adapter, "dependency_missing", classmethod(lambda cls: None))    # the library is not the subject
     status, form = _req(server, "GET", "/api/login/ewelink")
     assert status == 200 and [f["name"] for f in form["fields"]] == ["username", "password", "country"]
     assert form["fields"][1]["secret"] is True
