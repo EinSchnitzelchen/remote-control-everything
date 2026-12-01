@@ -84,7 +84,7 @@ forms in the phone remote, never through chat), and every cloud route is their d
 ## Known limits to expect
 
 - Adapters marked `mock` or `simulated` in `rce capabilities` have not met a real device yet.
-  Verified so far: Vestel TVs, Google Cast, DLNA volume, Wake-on-LAN, Sonoff LAN mode.
+  Verified so far: Vestel TVs, Google Cast, DLNA volume, Wake-on-LAN.
 - Routers other than FRITZ!Box: no host list from the router and no capture; scanning,
   listening and the survey work the same.
 - Tuya / Smart Life devices are found and explained, not controlled (local key needed).
