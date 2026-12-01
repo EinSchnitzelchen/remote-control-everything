@@ -10,7 +10,7 @@ import asyncio
 from ..models import Host
 
 SIGNATURE_PORTS: dict[int, str] = {
-    22: "ssh", 23: "telnet", 80: "http", 443: "https", 445: "smb", 631: "ipp", 1255: "heos",
+    22: "ssh", 23: "telnet", 80: "http", 443: "https", 445: "smb", 502: "modbus", 631: "ipp", 1255: "heos",
     1400: "sonos", 1925: "philips_jointspace", 2870: "vestel_dlna", 3000: "lg_webos", 3001: "lg_webos_tls",
     3389: "rdp", 5000: "synology_dsm", 5555: "adb", 5985: "winrm", 6053: "esphome",
     6466: "androidtv_remote", 7000: "airplay", 8001: "samsung_rest", 8002: "samsung_ws",

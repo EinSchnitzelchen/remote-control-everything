@@ -1,0 +1,16 @@
+{
+ "title": "Power",
+ "layout": "energy",
+ "note": "Values of the Shelly adapter's status; shown for Shellys that measure power.",
+ "match": {"adapter": "shelly"},
+ "readings": [
+  {"key": "power", "label": "Power", "kind": "power", "unit": "W", "role": "power", "optional": true, "round": 1,
+   "source": {"type": "status", "field": "meters.0.power_w"}},
+  {"key": "voltage", "label": "Voltage", "kind": "voltage", "unit": "V", "optional": true, "round": 1,
+   "source": {"type": "status", "field": "meters.0.voltage_v"}},
+  {"key": "energy", "label": "Energy", "kind": "energy", "unit": "kWh", "optional": true, "scale": 0.001, "round": 2,
+   "source": {"type": "status", "field": "meters.0.energy_wh"}},
+  {"key": "temperature", "label": "Device temperature", "kind": "temperature", "unit": "°C", "optional": true,
+   "source": {"type": "status", "field": "temperature_c"}}
+ ]
+}

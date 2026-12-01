@@ -155,6 +155,51 @@ dialog input[type=text],dialog input:not([type]){width:100%;padding:12px;border-
 .toggle{display:flex;align-items:center;gap:12px;min-height:44px;margin:0 0 6px;cursor:pointer}
 .toggle input{width:22px;height:22px;accent-color:var(--led);margin:0;flex:none}
 .toggle span{color:var(--ink)}
+/* panel: a device's readings */
+.panel{background:var(--surface);border-radius:var(--r);padding:16px 16px 14px;box-shadow:0 1px 0 var(--key-hi) inset}
+.panel h2{display:flex;justify-content:space-between;gap:10px;font:600 12px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);margin:0 0 14px}
+.panel h2 time{letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.panel b{font-family:var(--display);font-weight:600;font-size:30px;line-height:1;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.panel b small{font:500 13px var(--body);color:var(--ink-dim);margin-left:4px}
+.panel b.txt{font-size:20px}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}
+.tiles:first-child{margin-top:0}
+.tile{background:var(--bg);border-radius:12px;padding:12px;min-width:0;color:var(--ink)}
+.tile>span,.thermo>span,.hp-side span,.gauge .gv span{display:block;font:600 11px var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-dim);margin-bottom:6px}
+.tile.wide{grid-column:span 2}
+.spark{display:block;width:100%;height:24px;margin-top:8px;color:var(--ok)}
+.track{height:6px;border-radius:3px;background:var(--key);overflow:hidden;margin-top:8px}
+.track i{display:block;height:100%;border-radius:3px;background:var(--led);transition:width .6s}
+.tile .of{display:block;color:var(--ink-faint);font-size:12px;margin-top:4px}
+.thermo{display:grid;grid-template-columns:1fr auto;align-items:end;gap:2px 12px;background:var(--bg);border-radius:12px;padding:12px;margin-top:10px}
+.thermo>span{margin:0}.thermo .track{grid-column:1;margin:0 0 8px}.thermo b{grid-row:1/3;grid-column:2;align-self:center}
+.hp{display:grid;grid-template-columns:1fr 104px 1fr;gap:10px;align-items:center}
+.hp-side{min-width:0}.hp-side.r{text-align:right}.hp-side b+span{margin-top:12px}
+.hp-unit{aspect-ratio:1;border-radius:22px;background:var(--bg);display:grid;place-items:center;align-content:center;gap:4px;color:var(--ink-faint);box-shadow:0 0 0 1px var(--key-hi) inset;text-align:center}
+.hp-unit svg{width:44px;height:44px}
+.hp-unit em{font:600 11px var(--body);letter-spacing:.1em;text-transform:uppercase;font-style:normal}
+.hp-unit small{font-size:12px;color:var(--ink-dim)}
+.hp-unit.on{color:var(--led);box-shadow:0 0 0 1px var(--led) inset,0 0 18px var(--led-glow)}
+.hp-unit.on svg{animation:spin 2.4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.gauge{position:relative;max-width:280px;margin:0 auto}
+.gauge svg{display:block;width:100%}
+.gauge .gv{position:absolute;left:0;right:0;bottom:2px;text-align:center}
+.gauge .gv b{font-size:40px}.gauge .gv span{margin:4px 0 0}
+.tanks{display:flex;gap:12px;justify-content:center;align-items:flex-end}
+.tank{flex:1;max-width:66px;text-align:center}
+.tank .glass{height:124px;border-radius:10px;background:var(--bg);box-shadow:0 0 0 1px var(--key-hi) inset;position:relative;overflow:hidden}
+.tank .glass i{position:absolute;left:0;right:0;bottom:0;box-shadow:0 0 0 1px rgba(255,255,255,.28) inset;transition:height .6s}
+.tank b{display:block;font-size:22px;margin-top:8px}.tank b.low{color:var(--warn)}
+.tank span{display:block;font:600 11px var(--body);letter-spacing:.1em;color:var(--ink-dim);margin-top:2px}
+/* ways in and traffic */
+.ways{list-style:none;margin:10px 0 0;padding:0}
+.ways li{padding:9px 0;border-bottom:1px solid var(--key);font-size:13px;color:var(--ink-dim);overflow-wrap:anywhere}
+.ways li b{display:block;color:var(--ink);font-weight:500;font-size:15px}
+.ways .tag{float:right;margin:0 0 4px 8px;max-width:none}
+.insight h3{font:600 12px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);margin:18px 0 4px}
+.insight .verdict{margin:4px 0 0;color:var(--ink)}
+.insight .key.check{margin-top:10px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -188,6 +233,14 @@ try { if (token) { localStorage.setItem('rce.token', token); history.replaceStat
 // ---- language ------------------------------------------------------------------------
 const I18N = {
   en: {
+    pRunning: 'running', pIdle: 'idle', pOf: 'of {n} {unit}', pNoValues: 'The device did not return its values just now.', tagValues: 'readings',
+    iTitle: 'Connection & traffic', iNoSurvey: 'Not looked at yet: which ways are there to talk to this device?', iSurvey: 'Look for ways in',
+    iSurveyAgain: 'Look again', iSurveying: 'Looking, a few seconds …', iLocal: 'local network', iSends: 'What the device sends',
+    iNothingHeard: 'Nothing recorded yet.', iListen: 'Listen to announcements (15 s)', iListening: 'Listening, 15 seconds …',
+    iCapture: 'Record its traffic (30 s)', iCapturing: 'Recording through the FRITZ!Box, 30 seconds …',
+    iCaptureLogin: 'Recording everything a device sends goes through the FRITZ!Box: log in once on the FRITZ!Box page here.',
+    w_ready: 'works', w_readable: 'readable', w_needs_pairing: 'pairing', w_needs_login: 'login', w_needs_setup: 'install',
+    w_needs_agreement: 'cloud', w_needs_key: 'key needed', w_open: 'open', w_none: 'none',
     appName: 'Remote', subtitle: 'your devices', back: 'Back to devices', scan: 'Scan the network', editDevice: 'Edit device',
     switchLang: 'Switch to German', otherLang: 'DE', close: 'Close', cancel: 'Cancel', save: 'Save', send: 'Send', del: 'Delete',
     loading: 'Loading…', badToken: 'Wrong or missing access token. Open the link that rce serve printed.',
@@ -228,6 +281,14 @@ const I18N = {
     fFav: 'Favorite', fHide: 'Hide from the list', saved: 'Saved', saveFailed: 'Could not save',
   },
   de: {
+    pRunning: 'läuft', pIdle: 'ruht', pOf: 'von {n} {unit}', pNoValues: 'Das Gerät hat gerade keine Werte geliefert.', tagValues: 'Messwerte',
+    iTitle: 'Verbindung & Datenverkehr', iNoSurvey: 'Noch nicht untersucht: Auf welchen Wegen lässt sich dieses Gerät ansprechen?', iSurvey: 'Verbindungswege suchen',
+    iSurveyAgain: 'Erneut suchen', iSurveying: 'Suche, ein paar Sekunden …', iLocal: 'lokales Netz', iSends: 'Was das Gerät sendet',
+    iNothingHeard: 'Noch nichts aufgezeichnet.', iListen: 'Ankündigungen mithören (15 s)', iListening: 'Höre mit, 15 Sekunden …',
+    iCapture: 'Datenverkehr mitschneiden (30 s)', iCapturing: 'Schneide über die FRITZ!Box mit, 30 Sekunden …',
+    iCaptureLogin: 'Alles mitzuschneiden, was ein Gerät sendet, läuft über die FRITZ!Box: einmal auf der FRITZ!Box-Seite hier anmelden.',
+    w_ready: 'geht', w_readable: 'lesbar', w_needs_pairing: 'koppeln', w_needs_login: 'Login', w_needs_setup: 'installieren',
+    w_needs_agreement: 'Cloud', w_needs_key: 'Schlüssel nötig', w_open: 'offen', w_none: 'nichts',
     appName: 'Fernbedienung', subtitle: 'deine Geräte', back: 'Zurück zu den Geräten', scan: 'Netzwerk scannen', editDevice: 'Gerät bearbeiten',
     switchLang: 'Auf Englisch umstellen', otherLang: 'EN', close: 'Schließen', cancel: 'Abbrechen', save: 'Speichern', send: 'Senden', del: 'Löschen',
     loading: 'Lädt…', badToken: 'Zugangstoken falsch oder fehlt. Öffne den Link, den rce serve ausgegeben hat.',
@@ -249,6 +310,21 @@ const I18N = {
     pinPlaceholder: 'Code vom Gerät', sendCode: 'Code senden', paired: 'Gekoppelt',
     needsLogin: '{adapter} braucht einmalig eine Anmeldung.', optional: 'optional', optionalLogin: 'Das Gerät verlangt ein Passwort?',
     fields: {
+      'Download': 'Download', 'Upload': 'Upload', 'Internet': 'Internet',
+      'Printer': 'Drucker', 'Status': 'Status', 'Available.': 'Bereit', 'Wi-Fi signal': 'WLAN-Signal', 'Excellent': 'Sehr gut', 'Good': 'Gut', 'Fair': 'Mittel', 'Poor': 'Schwach',
+      'Connection': 'Verbindung', 'Internet connection': 'Internetanschluss', 'Line down': 'Leitung ↓', 'Line up': 'Leitung ↑', 'Line': 'Leitung', 'Up': 'steht', 'Down': 'unterbrochen',
+      'Connected': 'verbunden', 'Disconnected': 'getrennt', 'Connected for': 'Verbunden seit', 'Received': 'Empfangen', 'Sent': 'Gesendet',
+      'Power': 'Leistung', 'Voltage': 'Spannung', 'Energy': 'Energie', 'Device temperature': 'Gerätetemperatur', 'Heat pump': 'Wärmepumpe',
+      'Outside': 'Außen', 'Flow': 'Vorlauf', 'Return': 'Rücklauf', 'Hot water': 'Warmwasser', 'Buffer': 'Puffer', 'Room': 'Raum', 'Compressor': 'Verdichter',
+      'Controllable now.': 'Jetzt steuerbar.', 'Its values can be read without a login.': 'Die Werte lassen sich ohne Anmeldung lesen.',
+      'A one-time pairing opens it.': 'Eine einmalige Kopplung öffnet es.', 'A login the user has opens it.': 'Mit einer Anmeldung, die du hast, geht es auf.',
+      'Packages have to be installed first.': 'Dafür müssen erst Pakete installiert werden.',
+      "Reachable through the vendor's cloud only; the user decides.": 'Nur über die Cloud des Herstellers erreichbar; das entscheidest du.',
+      'A local protocol exists, but it needs a key from the vendor account.': 'Es gibt ein lokales Protokoll, aber dafür braucht es einen Schlüssel aus dem Hersteller-Konto.',
+      'Something is open, but nothing in rce speaks it yet.': 'Etwas ist offen, aber rce spricht dieses Protokoll noch nicht.',
+      'The device is off or asleep: nothing answered. Survey it again while it is in use.': 'Das Gerät ist aus oder schläft: nichts hat geantwortet. Such noch einmal, während es benutzt wird.',
+      'No way in found: none of the probed ports is open. The device opens connections itself (to its vendor) and accepts none.': 'Kein Weg gefunden: keiner der geprüften Ports ist offen. Das Gerät baut Verbindungen nur selbst auf (zum Hersteller) und nimmt keine an.',
+      'Ports are open, but nothing known answers on them.': 'Es sind Ports offen, aber darauf antwortet nichts Bekanntes.',
       'Amazon e-mail': 'Amazon-E-Mail',
       'Amazon password (not stored)': 'Amazon-Passwort (wird nicht gespeichert)',
       '6-digit code from your authenticator app': '6-stelliger Code aus deiner Authenticator-App',
@@ -381,7 +457,7 @@ $('#lang').onclick = () => {
 
 // ---- device list --------------------------------------------------------------------
 async function loadDevices() {
-  state.view = 'list'; state.device = null; clearTimeout(refreshTimer); setHeader();
+  state.view = 'list'; state.device = null; clearTimeout(refreshTimer); clearTimeout(panelTimer); setHeader();
   led.className = 'led busy';
   const [{data}, sc] = await Promise.all([api('/api/devices'), api('/api/scenes').catch(() => null)]);
   state.devices = data.devices || [];
@@ -403,8 +479,8 @@ function renderList() {
     $('#scan').onclick = rescan; return;
   }
   const shown = state.devices.filter(d => !d.hidden);
-  const ctl = shown.filter(d => d.controllable !== 'no');
-  const rest = shown.filter(d => d.controllable === 'no');
+  const ctl = shown.filter(d => d.controllable !== 'no' || d.panel);
+  const rest = shown.filter(d => d.controllable === 'no' && !d.panel);
   const hiddenDevs = state.devices.filter(d => d.hidden);
   const favs = ctl.filter(d => d.favorite), others = ctl.filter(d => !d.favorite);
   let html = scenesHtml();
@@ -430,9 +506,9 @@ function renderList() {
   main.querySelectorAll('.scene[data-sid]').forEach(bindScene);
 }
 function card(d, muted=false) {
-  const tag = !d.alive && !muted ? `<span class="tag warn">${h('tagOffline')}</span>` : stateOf(d) === 'ready' ? `<span class="tag ok">${h('tagReady')}</span>` : stateOf(d) === 'needs_pairing' ? `<span class="tag warn">${h('tagPair')}</span>` : stateOf(d) === 'needs_login' ? `<span class="tag warn">${h('tagLogin')}</span>` : stateOf(d) === 'needs_cloud' ? `<span class="tag warn">${h('tagCloud')}</span>` : `<span class="tag">${esc(String(d.class || '').replace(/_/g,' '))}</span>`;
+  const tag = !d.alive && !muted ? `<span class="tag warn">${h('tagOffline')}</span>` : d.panel && !needsStep(d) && stateOf(d) !== 'ready' ? `<span class="tag ok">${h('tagValues')}</span>` : stateOf(d) === 'ready' ? `<span class="tag ok">${h('tagReady')}</span>` : stateOf(d) === 'needs_pairing' ? `<span class="tag warn">${h('tagPair')}</span>` : stateOf(d) === 'needs_login' ? `<span class="tag warn">${h('tagLogin')}</span>` : stateOf(d) === 'needs_cloud' ? `<span class="tag warn">${h('tagCloud')}</span>` : `<span class="tag">${esc(String(d.class || '').replace(/_/g,' '))}</span>`;
   const sub = [d.manufacturer, d.model].filter(Boolean).join(' · ') || d.label;
-  return `<button class="card ${muted?'muted':''}" ${muted?'':`data-id="${esc(d.id)}"`}><span class="glyph" aria-hidden="true">${ICONS[d.kind]||ICONS.other}</span><span class="t"><b>${esc(d.name)}</b><span>${esc(sub)}</span></span>${tag}</button>`;
+  return `<button class="card ${muted?'muted':''}" data-id="${esc(d.id)}"><span class="glyph" aria-hidden="true">${ICONS[d.kind]||ICONS.other}</span><span class="t"><b>${esc(d.name)}</b><span>${esc(sub)}</span></span>${tag}</button>`;
 }
 async function rescan() {
   led.className = 'led busy'; showToast(t('scanning'), '', 20000);
@@ -491,7 +567,7 @@ async function sceneMenu(sc) {
 async function openDevice(id) {
   const d = state.devices.find(x => x.id === id); if (!d) return;
   state.view = 'remote'; state.device = d; state.caps = null; state.status = null;
-  clearTimeout(refreshTimer); setHeader();
+  clearTimeout(refreshTimer); clearTimeout(panelTimer); setHeader();
   led.className = 'led busy'; main.innerHTML = `<div class="empty">${h('loading')}</div>`;
   const {data} = await api(devUrl(id, 'capabilities'));
   if (state.device !== d) return;
@@ -506,7 +582,7 @@ function actions() {
 function renderRemote() {
   const acts = actions(), d = state.device;
   const setup = (state.caps?.adapters||[]).filter(a => a.next_step || (a.missing_package && a.cloud && a.cloud.consented));
-  let html = `<div class="remote"><div class="status" id="status"></div>`;
+  let html = `<div class="remote"><div class="status" id="status"></div>` + (d.panel ? `<div id="panel"></div>` : '');
   if (setup.length) {
     html += `<details open><summary>${h('setupTitle')}</summary><div id="setup" style="padding-top:8px">`;
     for (const a of setup) {
@@ -560,6 +636,7 @@ function renderRemote() {
   }
   const primary = (state.caps?.adapters || []).find(a => a.available) || {};
   const untried = (primary.maturity === 'mock' || primary.maturity === 'simulated') && !cloudBlocked(primary);
+  html += `<details id="insightBox" class="insight"><summary>${h('iTitle')}</summary><div id="insight"></div></details>`;
   html += `<div class="foot">${untried ? `<p class="hint">${h('untried')}</p>` : ''}<button class="key check" id="check">${h('check')}</button><div id="checkout"></div></div>`;
   html += `</div>`;
   main.innerHTML = html;
@@ -570,6 +647,118 @@ function renderRemote() {
   main.querySelectorAll('[data-cloud]').forEach(el => mountCloud(el));
   main.querySelectorAll('[data-pair-start]').forEach(el => el.onclick = () => startPairing(el));
   if (state.status) applyStatus(state.status);
+  $('#insightBox').addEventListener('toggle', e => { if (e.target.open) loadInsight(); });
+  if (d.panel) refreshPanel();
+}
+
+// ---- panels: a device's readings (heat, power, ink, throughput) -----------------------------
+let panelTimer = null;
+const num = v => typeof v === 'number' ? v.toLocaleString(lang, {maximumFractionDigits: 2}) : esc(v ?? '–');
+const isNum = r => typeof r.value === 'number';
+const TRENDS = new Set(['temperature', 'power', 'rate', 'percent', 'level', 'pressure', 'flow', 'voltage', 'current']);   // kinds whose course over the last minutes says something
+const safeColor = c => /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : 'var(--led)';
+const tempColor = v => typeof v !== 'number' ? 'var(--key-hi)' : v < 12 ? 'var(--ok)' : v < 38 ? 'var(--led)' : 'var(--warn)';
+function dur(sec) { sec = Math.round(sec); const d = Math.floor(sec / 86400), hh = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return d ? `${d} d ${hh} h` : hh ? `${hh} h ${m} min` : `${m} min`; }
+function val(r, cls='') {
+  if (r.value === null || r.value === undefined) return `<b class="${cls}">–</b>`;
+  if (r.kind === 'duration' && isNum(r)) return `<b class="${cls}">${dur(r.value)}</b>`;
+  return isNum(r) ? `<b class="${cls}">${num(r.value)}${r.unit ? `<small>${esc(r.unit)}</small>` : ''}</b>` : `<b class="txt ${cls}">${fl(String(r.value))}</b>`;
+}
+function spark(r) {
+  const pts = r.history; if (!pts || pts.length < 3 || !TRENDS.has(r.kind)) return '';
+  const lo = Math.min(...pts), span = (Math.max(...pts) - lo) || 1;
+  const line = pts.map((v, i) => `${(i / (pts.length - 1) * 100).toFixed(1)},${(22 - (v - lo) / span * 20).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="${line}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+}
+const tile = (r, cls='') => `<div class="tile ${cls}"><span>${fl(r.label)}</span>${val(r)}${spark(r)}</div>`;
+const tilesHtml = rs => rs.length ? `<div class="tiles">${rs.map((r, i) => tile(r, rs.length % 2 && i === rs.length - 1 ? 'wide' : '')).join('')}</div>` : '';
+function thermo(r, lo, hi) {
+  const pct = isNum(r) ? Math.max(0, Math.min(100, (r.value - lo) / (hi - lo) * 100)) : 0;
+  return `<div class="thermo"><span>${fl(r.label)}</span><div class="track"><i style="width:${pct}%;background:${tempColor(r.value)}"></i></div>${val(r)}</div>`;
+}
+function heatPump(rs) {
+  const used = new Set(), take = role => { const r = rs.find(x => x.role === role); if (r) used.add(r.key); return r; };
+  const out = take('outside'), flow = take('flow'), ret = take('return'), comp = take('compressor'), power = take('power');
+  const on = comp ? (isNum(comp) ? comp.value > 0 : /^(on|true|run|heat|cool|defrost)/i.test(String(comp.value))) : power && isNum(power) ? power.value > 50 : null;
+  let html = `<div class="hp"><div class="hp-side">${out ? `<span>${fl(out.label)}</span>${val(out)}` : ''}</div>` +
+    `<div class="hp-unit ${on ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M12 10c-1-3 0-6 3-7 1 3 0 6-3 7zM14 12c3-1 6 0 7 3-3 1-6 0-7-3zM12 14c1 3 0 6-3 7-1-3 0-6 3-7zM10 12c-3 1-6 0-7-3 3-1 6 0 7 3z"/></svg>` +
+    `${on === null ? '' : `<em>${h(on ? 'pRunning' : 'pIdle')}</em>`}${power && isNum(power) ? `<small>${num(power.value)} ${esc(power.unit || '')}</small>` : ''}</div>` +
+    `<div class="hp-side r">${flow ? `<span>${fl(flow.label)}</span>${val(flow)}` : ''}${ret ? `<span>${fl(ret.label)}</span>${val(ret)}` : ''}</div></div>`;
+  for (const [role, lo, hi] of [['hot_water', 10, 65], ['buffer', 10, 65], ['room', 10, 30]]) { const r = take(role); if (r) html += thermo(r, r.min ?? lo, r.max ?? hi); }
+  return html + tilesHtml(rs.filter(r => !used.has(r.key)));
+}
+function energy(rs) {
+  const main = rs.find(r => r.role === 'power' && isNum(r)) || rs.find(r => r.kind === 'power' && isNum(r));
+  if (!main) return tilesHtml(rs);
+  const peak = main.max ?? Math.max(100, ...(main.history || []), Math.abs(main.value)) * 1.25, len = 157.1;
+  const frac = Math.max(0, Math.min(1, Math.abs(main.value) / peak));
+  const arc = 'M10 62a50 50 0 0 1 100 0';
+  return `<div class="gauge"><svg viewBox="0 0 120 70" aria-hidden="true"><path d="${arc}" fill="none" stroke="var(--key)" stroke-width="9" stroke-linecap="round"/><path d="${arc}" fill="none" stroke="var(--led)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(frac * len).toFixed(1)} 400"/></svg><div class="gv">${val(main)}<span>${fl(main.label)}</span></div></div>${spark(main)}` +
+    tilesHtml(rs.filter(r => r !== main));
+}
+function network(rs) {
+  const by = role => rs.find(r => r.role === role), down = by('down'), up = by('up'), md = by('max_down'), mu = by('max_up');
+  const rate = (r, max, arrow) => !r ? '' : `<div class="tile"><span>${arrow} ${fl(r.label)}</span>${val(r)}` +
+    (max && isNum(max) && max.value > 0 && isNum(r) ? `<div class="track"><i style="width:${Math.min(100, r.value / max.value * 100)}%"></i></div><small class="of">${h('pOf', {n: num(max.value), unit: max.unit || ''})}</small>` : '') + `${spark(r)}</div>`;
+  const used = new Set([down, up, md, mu].filter(Boolean));
+  return `<div class="tiles">${rate(down, md, '↓')}${rate(up, mu, '↑')}</div>` + tilesHtml(rs.filter(r => !used.has(r)));
+}
+function printer(rs) {
+  const tanks = rs.filter(r => r.kind === 'level' && isNum(r)), rest = rs.filter(r => !tanks.includes(r));
+  return (tanks.length ? `<div class="tanks">${tanks.map(r => `<div class="tank"><div class="glass"><i style="height:${Math.max(0, Math.min(100, r.value))}%;background:${safeColor(r.color)}"></i></div><b class="${r.value < 15 ? 'low' : ''}">${num(r.value)}<small>%</small></b><span>${esc(r.label)}</span></div>`).join('')}</div>` : '') + tilesHtml(rest);
+}
+function renderPanel(p) {
+  const box = $('#panel'); if (!box) return;
+  const rs = (p.readings || []).filter(r => r.value !== null && r.value !== undefined);
+  if (!rs.length) { box.innerHTML = (p.readings || []).length ? `<section class="panel"><h2><span>${fl(p.title || '')}</span></h2><p class="hint" style="margin:0;color:var(--ink-dim)">${h('pNoValues')}</p></section>` : ''; return; }
+  const body = ({heat_pump: heatPump, energy, network, printer}[p.layout] || tilesHtml)(rs);
+  const at = p.at ? new Date(p.at).toLocaleTimeString(lang, {hour: '2-digit', minute: '2-digit', second: '2-digit'}) : '';
+  box.innerHTML = `<section class="panel"><h2><span>${fl(p.title || '')}</span><time>${esc(at)}</time></h2>${body}</section>`;
+}
+async function refreshPanel() {
+  clearTimeout(panelTimer);
+  if (!$('#panel') || state.view !== 'remote' || !state.device) return;
+  const id = state.device.id;
+  try { const {data} = await api(devUrl(id, 'panel')); if (state.device && state.device.id === id) renderPanel(data); } catch (e) {}
+  if (state.view === 'remote' && state.device && state.device.id === id) panelTimer = setTimeout(refreshPanel, document.hidden ? 30000 : 5000);
+}
+
+// ---- ways in and traffic: what rce found out about reaching the device ---------------------
+const WAY_CLASS = {ready: 'ok', readable: 'ok', needs_pairing: 'warn', needs_login: 'warn', needs_setup: 'warn', needs_agreement: 'warn', needs_key: '', open: ''};
+function renderInsight(d) {
+  const box = $('#insight'); if (!box) return;
+  const sv = d.survey;
+  let html = '';
+  if (sv) {
+    html += `<p class="verdict">${fl(sv.verdict)}</p>`;
+    if ((sv.ways || []).length) html += `<ul class="ways">` + sv.ways.map(w => `<li><span class="tag ${WAY_CLASS[w.state] || ''}">${h('w_' + w.state)}</span><b>${fl(w.way)}</b>${esc([w.via === 'local network' ? t('iLocal') : w.via, w.detail].filter(Boolean).join(' · '))}</li>`).join('') + `</ul>`;
+    for (const n of sv.notes || []) html += `<p class="hint">${fl(n)}</p>`;
+  } else html += `<p class="hint">${h('iNoSurvey')}</p>`;
+  html += `<button class="key check" id="doSurvey">${h(sv ? 'iSurveyAgain' : 'iSurvey')}</button>`;
+  html += `<h3>${h('iSends')}</h3>`;
+  if ((d.heard || []).length) html += `<ul class="ways">` + d.heard.slice(0, 8).map(e => `<li><span class="tag">${esc(e.proto)}</span><b>${esc(e.summary)}</b>${e.count > 1 ? '× ' + esc(e.count) : ''}</li>`).join('') + `</ul>`;
+  const cap = d.capture;
+  if (cap) {
+    for (const line of cap.reading || []) html += `<p class="hint">${esc(line)}</p>`;
+    const hosts = [...new Set((cap.remote || []).map(x => x.name || x.address))].slice(0, 8);
+    if (hosts.length) html += `<ul class="ways">` + hosts.map(x => `<li><b>${esc(x)}</b></li>`).join('') + `</ul>`;
+  }
+  if (!(d.heard || []).length && !cap) html += `<p class="hint">${h('iNothingHeard')}</p>`;
+  html += `<button class="key check" id="doListen">${h('iListen')}</button>`;
+  html += d.can_capture ? `<button class="key check" id="doCapture">${h('iCapture')}</button>` : `<p class="hint" style="margin-top:10px">${h('iCaptureLogin')}</p>`;
+  box.innerHTML = html;
+  const run = (btn, label, path, body) => { if (!btn) return; btn.onclick = async () => {
+    const id = state.device.id; btn.disabled = true; btn.textContent = t(label); led.className = 'led busy';
+    try { const {data, status} = await api(path, {method: 'POST', body: JSON.stringify(body || {})}); if (status !== 200) showToast((data.message || t('failed')) + (data.hint ? ' — ' + data.hint : ''), 'err', 5000); } catch (e) {}
+    if (state.device && state.device.id === id) loadInsight(); restoreLed();
+  }; };
+  run($('#doSurvey'), 'iSurveying', devUrl(d.device, 'survey'));
+  run($('#doListen'), 'iListening', '/api/listen', {seconds: 15});
+  run($('#doCapture'), 'iCapturing', devUrl(d.device, 'capture'), {seconds: 30});
+}
+async function loadInsight() {
+  const id = state.device.id;
+  try { const {data} = await api(devUrl(id, 'insight')); if (state.device && state.device.id === id) renderInsight(data); } catch (e) {}
 }
 
 // ---- connection check -----------------------------------------------------------------------

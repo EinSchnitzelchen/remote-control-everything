@@ -156,6 +156,10 @@ so far: Vestel TVs (Telefunken), Google Cast, DLNA volume, Wake-on-LAN.
 ```
 python scripts/rce.py diagnose <device>     # which layer fails: reachable, library, ports, access, protocol
 python scripts/rce.py probe <device> upnp   # what an unsupported device offers over open protocols
+python scripts/rce.py survey                # for every device: the ways to talk to it, best first
+python scripts/rce.py listen                # what devices announce on their own (passive)
+python scripts/rce.py capture <device>      # what a device sends, recorded by your FRITZ!Box
+python scripts/rce.py panel <device>        # a device's readings: heat, power, ink, throughput
 python scripts/rce.py report <device>       # anonymised report (no addresses, names, serials, credentials)
 ```
 

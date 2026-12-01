@@ -267,6 +267,13 @@ class RemoteHandler(BaseHTTPRequestHandler):
             if parts[3] == "status":
                 self._send(200, api.status(dev, inv, (query.get("adapter") or [None])[0], runtime=self.runtime))
                 return
+            if parts[3] == "panel":
+                from . import panels
+                self._send(200, panels.read(dev, inv, runtime=self.runtime, remember=True))
+                return
+            if parts[3] == "insight":
+                self._send(200, api.insight(dev))
+                return
         self._send(404, {"ok": False, "message": "not found"})
 
     def do_POST(self) -> None:
@@ -300,6 +307,28 @@ class RemoteHandler(BaseHTTPRequestHandler):
                 inv = Inventory()
                 res = scenes.run(parts[2], inv, lambda dev, action, args: self._run_action(dev, inv, action, args))
             self._send(200 if res.get("ok") else 400, res)
+            return
+        if parts == ["api", "listen"]:
+            from . import traffic
+            seconds = max(3.0, min(float(body.get("seconds") or 15), 60.0))
+            self._send(200, traffic.listen_and_store(seconds=seconds, inv=Inventory()))
+            return
+        if len(parts) == 4 and parts[1] == "devices" and parts[3] in ("survey", "capture"):
+            inv = Inventory()
+            dev = self._device(inv, parts[2])
+            if dev is None:
+                return
+            if parts[3] == "survey":
+                from . import survey
+                survey.survey(dev, inv)
+            else:
+                from . import fritzcap
+                seconds = max(5.0, min(float(body.get("seconds") or 30), 120.0))
+                res = fritzcap.capture_and_store([dev], inv, seconds=seconds)
+                if not res.get("ok"):
+                    self._send(400, res)
+                    return
+            self._send(200, api.insight(dev))
             return
         if len(parts) == 4 and parts[1] == "devices" and parts[3] == "meta":
             from . import userdata

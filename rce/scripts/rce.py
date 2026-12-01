@@ -2,7 +2,7 @@
 """rce - Remote Control Everything. Discover devices on your own LAN and control them.
 
     rce onboard [--no-install]              # first-time setup in one go: scan, install, checklist
-    rce discover [--json] [--cidr 10.0.0.0/24] [--no-fritz] [--no-ports] [--all]
+    rce discover [--json] [--cidr 10.0.0.0/24] [--no-fritz] [--no-ports] [--all] [--deep]
     rce list                                # inventory from the last scan
     rce show <device>                       # device = id, number from the list, ip or mac
     rce capabilities <device>               # adapters, actions, what is missing
@@ -15,6 +15,11 @@
     rce diagnose <device>                   # at which layer does it fail, and what to do
     rce report <device> [--note "..."]      # anonymised report for an issue
     rce probe <device> ports|mdns|upnp|dial|http <port> [path]|upnp-call <svc> <Action> [k=v]
+    rce survey [<device>] [--all-ports]     # ways to talk to a device (all devices without an argument)
+    rce listen [--seconds 20]               # what the devices announce on their own (passive)
+    rce capture [<device> ...] [--seconds 30]   # what devices send, recorded by the FRITZ!Box
+    rce traffic <device>                    # what was heard and captured for one device
+    rce panel <device> [spec | set <file.json> | remove]   # a device's readings (heat, power, ink ...)
     rce scene list | save <name> "<device> <action> [args]" ... | run <name> | show <name> | delete <name>
     rce adapter scaffold <name> [--library pkg] [--port N] [--pairing] [--login]   # development
 
@@ -92,14 +97,29 @@ def _adapter_instance(dev, inv, name: str):
 
 
 # ---- commands -----------------------------------------------------------------------------
+def _deep(inv: Inventory, listen_seconds: float = 12.0) -> dict:
+    """The second look at every device: what it announces on its own, then the ways to talk to it."""
+    from rce import survey, traffic
+    heard = traffic.listen_and_store(seconds=listen_seconds, inv=inv)
+    ways = survey.survey_all(inv)
+    return {"message": ways["message"], "counts": ways["counts"], "devices": ways["devices"],
+            "heard_from": sorted(heard["devices"]), "silent": heard["silent"], "hint": ways["hint"]}
+
+
 def cmd_discover(args) -> int:
     from rce.scan import scan
     devices, meta = scan(cidr=args.cidr, budget=args.budget, use_fritz=not args.no_fritz,
                          probe_ports=not args.no_ports, include_offline=args.all)
+    deep = _deep(Inventory()) if args.deep else None
     if JSON_MODE or not sys.stdout.isatty():
-        emit_json({"devices": [d.to_dict() for d in devices], "meta": meta})
+        emit_json({"devices": [d.to_dict() for d in devices], "meta": meta, **({"ways": deep} if deep else {})})
     else:
         device_table(devices, meta, title=f"Devices on {meta['network']}")
+        if deep:
+            print()
+            print(deep["message"])
+            for row in deep["devices"]:
+                print(f"  {row['name'][:30]:30} {row['best']:15} {row['verdict']}")
     return 0
 
 
@@ -441,6 +461,99 @@ def cmd_probe(args) -> int:
     return 0 if res.get("ok") else 1
 
 
+def cmd_survey(args) -> int:
+    from rce import survey
+    inv = Inventory()
+    if not args.device:
+        res = survey.survey_all(inv, include_offline=args.all)
+        lines = [res["message"]]
+        for r in res["devices"]:
+            lines.append(f"  {r['name'][:30]:30} {r['best']:15} {r['verdict']}")
+        out(res, "\n".join(lines) + f"\n({res['hint']})")
+        return 0
+    dev = _resolve(inv, args.device)
+    res = survey.survey(dev, inv, all_ports=args.all_ports)
+    lines = [f"{dev.name}: {res['verdict']}"]
+    for w in res["ways"]:
+        lines.append(f"  [{w['state']}] {w['way']}" + (f" - {w['detail']}" if w.get("detail") else ""))
+    lines += [f"  note: {n}" for n in res["notes"]]
+    if res.get("next"):
+        lines.append(f"next: {res['next']}")
+    out(res, "\n".join(lines))
+    return 0
+
+
+def cmd_listen(args) -> int:
+    from rce import traffic
+    res = traffic.listen_and_store(seconds=max(3.0, min(args.seconds, 300.0)), inv=Inventory())
+    lines = [res["message"]]
+    for dev_id, entries in res["devices"].items():
+        lines.append(f"  {dev_id}: " + "; ".join(e["summary"] for e in entries[:3]))
+    out(res, "\n".join(lines) + f"\n({res['hint']})")
+    return 0
+
+
+def cmd_capture(args) -> int:
+    from rce import fritzcap
+    inv = Inventory()
+    devices = [_resolve(inv, ref) for ref in args.devices] or [d for d in inv.devices.values() if d.alive]
+    res = fritzcap.capture_and_store(devices, inv, seconds=max(5.0, min(args.seconds, 300.0)), iface=args.iface)
+    lines = [res["message"]]
+    for dev_id, summary in (res.get("devices") or {}).items():
+        lines += [f"  {dev_id}: {line}" for line in summary["reading"]]
+    out(res, "\n".join(lines) + (f"\n({res['hint']})" if res.get("hint") else ""))
+    return 0 if res.get("ok") else 1
+
+
+def cmd_traffic(args) -> int:
+    from rce import traffic
+    inv = Inventory()
+    dev = _resolve(inv, args.device)
+    data = traffic.stored(dev)
+    res = {"ok": True, "device": dev.id, **data,
+           "message": "nothing recorded yet for this device" if not data else "stored observations",
+           "hint": None if data else "rce listen   (announcements)   or   rce capture " + dev.id}
+    out(res)
+    return 0
+
+
+def cmd_panel(args) -> int:
+    from rce import panels
+    inv = Inventory()
+    dev = _resolve(inv, args.device)
+    what = args.what or "show"
+    if what == "spec":
+        spec, origin = panels.spec_for(dev)
+        res = {"ok": spec is not None, "device": dev.id, "origin": origin, "spec": spec,
+               "message": f"panel spec from {origin}" if spec else "no panel for this device"}
+    elif what == "set":
+        if not args.file:
+            res = {"ok": False, "message": "usage: rce panel <device> set <file.json>"}
+        else:
+            try:
+                spec = json.loads(Path(args.file).read_text(encoding="utf-8"))
+            except Exception as exc:
+                spec, res = None, {"ok": False, "message": f"cannot read {args.file} ({type(exc).__name__}: {exc})"}
+            if spec is not None:
+                res = panels.install(dev, spec)
+                if res["ok"]:
+                    res["reading"] = panels.read(dev, inv)
+                    res["message"] += "; first read: " + res["reading"]["message"]
+    elif what == "remove":
+        res = panels.remove(dev)
+    elif what == "show":
+        res = panels.read(dev, inv)
+    else:
+        res = {"ok": False, "message": f"unknown panel command '{what}'", "hint": "show, spec, set <file>, remove"}
+    lines = [res.get("message", "")]
+    for r in res.get("readings") or (res.get("reading") or {}).get("readings") or []:
+        value = "-" if r.get("value") is None else f"{r['value']} {r.get('unit') or ''}".strip()
+        lines.append(f"  {r.get('label', r['key']):24} {value}" + (f"   ({r['error']})" if r.get("error") else ""))
+    lines += [f"  problem: {p}" for p in res.get("problems") or []]
+    out(res, "\n".join(lines) + (f"\n({res['hint']})" if res.get("hint") else ""))
+    return 0 if res.get("ok") else 1
+
+
 def cmd_onboard(args) -> int:
     """Scan, install what the found devices need, and say what is left to do."""
     import bootstrap
@@ -464,7 +577,13 @@ def cmd_onboard(args) -> int:
                            scan_meta={k: meta.get(k) for k in ("network", "duration_s", "hosts_seen")})
     if needed and args.no_install:
         report["not_installed"] = needed
-    out(report, onboard.human(report))
+    if not args.quick:
+        # every device, also the ones without an adapter: what does it announce, how could it be reached?
+        from rce import panels
+        report["ways"] = _deep(inv)
+        report["panels"] = [d.id for d in inv.devices.values() if d.alive and panels.has_panel(d)]
+    ways_line = [f"Ways in: {report['ways']['message']}"] if report.get("ways") else []
+    out(report, "\n\n".join([onboard.human(report), *ways_line]))
     return 0
 
 
@@ -657,6 +776,8 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--no-fritz", action="store_true", help="skip the FRITZ!Box host list")
     d.add_argument("--no-ports", action="store_true", help="skip TCP signature port probes")
     d.add_argument("--all", action="store_true", help="include hosts known to ARP but not responding")
+    d.add_argument("--deep", action="store_true",
+                   help="also listen to what devices announce and look for ways to talk to each one (about 20 s more)")
     d.set_defaults(func=cmd_discover)
 
     sub.add_parser("list", help="show the inventory from the last scan").set_defaults(func=cmd_list)
@@ -744,10 +865,37 @@ def build_parser() -> argparse.ArgumentParser:
     pb.add_argument("--yes", action="store_true", help="confirm a state-changing upnp-call")
     pb.set_defaults(func=cmd_probe)
 
+    sy = sub.add_parser("survey", help="look for ways to talk to a device (all devices without an argument)")
+    sy.add_argument("device", nargs="?")
+    sy.add_argument("--all-ports", action="store_true", help="probe every TCP port of one device (about a minute)")
+    sy.add_argument("--all", action="store_true", help="include devices that are offline")
+    sy.set_defaults(func=cmd_survey)
+
+    ls = sub.add_parser("listen", help="passively collect what devices announce (broadcast, multicast)")
+    ls.add_argument("--seconds", type=float, default=20.0)
+    ls.set_defaults(func=cmd_listen)
+
+    cp = sub.add_parser("capture", help="record what devices send, through the FRITZ!Box (needs its login)")
+    cp.add_argument("devices", nargs="*")
+    cp.add_argument("--seconds", type=float, default=30.0)
+    cp.add_argument("--iface", help="FRITZ!Box capture interface (default: the LAN bridge)")
+    cp.set_defaults(func=cmd_capture)
+
+    tr = sub.add_parser("traffic", help="what was heard and captured for one device")
+    tr.add_argument("device")
+    tr.set_defaults(func=cmd_traffic)
+
+    pn = sub.add_parser("panel", help="a device's readings; install a panel spec for a device")
+    pn.add_argument("device")
+    pn.add_argument("what", nargs="?", help="show (default), spec, set <file.json>, remove")
+    pn.add_argument("file", nargs="?")
+    pn.set_defaults(func=cmd_panel)
+
     ob = sub.add_parser("onboard", help="first-time setup: scan, install what is needed, checklist")
     ob.add_argument("--cidr", help="network to scan instead of the auto-detected one")
     ob.add_argument("--budget", type=float, default=6.0)
     ob.add_argument("--no-install", action="store_true", help="only report which packages would be installed")
+    ob.add_argument("--quick", action="store_true", help="skip listening and the survey of every device")
     ob.set_defaults(func=cmd_onboard)
 
     sc = sub.add_parser("scene", help="named sequences of actions across devices")

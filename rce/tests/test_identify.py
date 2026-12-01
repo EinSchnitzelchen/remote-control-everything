@@ -121,3 +121,13 @@ def test_certificate_names_are_read_from_der():
            + b"\x06\x03\x55\x04\x03\xff\x05junk!")
     assert subject_names(der) == ["CN=lcc.immedia-semi.com", "O=Blink"]
     assert subject_names(b"") == [] and subject_names(b"\x55\x04\x03") == []
+
+
+def test_open_modbus_port_marks_a_device_with_readable_values():
+    h = Host(ip="192.168.178.77", mac="00:0a:5c:11:22:33", alive=True)
+    h.add("port", "open_port", "502")
+    ident = identify(h)
+    assert ident.device_class == "modbus_device" and ident.adapters == []
+    assert "rce panel" in ident.note
+    h.add("mdns", "service_type", "_shelly._tcp.local.", instance="shellypro3em-aabbcc", port=80, props={})
+    assert identify(h).device_class == "shelly"                 # a known product still wins over the bare port

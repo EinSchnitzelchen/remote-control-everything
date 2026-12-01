@@ -32,7 +32,27 @@ def device_summary(dev: Device) -> dict[str, Any]:
         "note": dev.note, "last_seen": dev.last_seen,
         "favorite": bool(dev.extra.get("favorite")), "room": dev.extra.get("room") or None,
         "hidden": bool(dev.extra.get("hidden")),
+        "panel": _has_panel(dev),
     }
+
+
+def _has_panel(dev: Device) -> bool:
+    try:
+        from . import panels
+        return panels.has_panel(dev)
+    except Exception:
+        return False
+
+
+def insight(dev: Device) -> dict[str, Any]:
+    """What rce found out about reaching a device: the stored survey and what it was seen sending."""
+    from . import secrets
+    traffic = dev.extra.get("traffic") or {}
+    return {"ok": True, "device": dev.id, "survey": dev.extra.get("survey"),
+            "heard": traffic.get("heard") or [], "heard_at": traffic.get("heard_at"),
+            "heard_reading": traffic.get("heard_reading") or [],
+            "capture": traffic.get("capture"), "captured_at": traffic.get("captured_at"),
+            "can_capture": bool(secrets.get_secret("fritz"))}
 
 
 def refresh_alive(inv: Inventory, devices: list[Device], timeout_ms: int = 700) -> None:

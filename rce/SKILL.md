@@ -5,12 +5,16 @@ description: >
   streaming boxes, speakers, lights, plugs, robot vacuums, consoles, PCs, printers) and control the
   devices that offer a local API: power, volume, apps, playback, lights, cleaning runs, Wake-on-LAN,
   remote commands on their own PCs. Devices without any local API (Amazon Echo / Alexa) can be
-  controlled through the vendor's cloud once the user agreed to that. Use this skill whenever the user wants to find, list, identify,
+  controlled through the vendor's cloud once the user agreed to that. It also looks for a way to
+  talk to every device it finds, shows what a device sends over the network, and gives devices
+  with measurements (heat pump, inverter, wallbox, meter, printer, router) a readings view in the
+  phone remote. Use this skill whenever the user wants to find, list, identify,
   wake, switch, pair with or remote-control any device in their home or office network, asks "what
   is on my network", wants a remote for their TV or vacuum from the terminal, or mentions
   Chromecast, Android TV, Samsung/LG/Sony/Telefunken/Toshiba TV, Apple TV, Hue, Shelly, Tasmota, ESPHome, Kasa,
-  Sonos, Denon, Roborock, Roomba, PlayStation, Xbox, FRITZ!Box, Alexa / Echo, Sonoff or Wake-on-LAN - even when they do
-  not say "scan" or "remote control" explicitly.
+  Sonos, Denon, Roborock, Roomba, PlayStation, Xbox, FRITZ!Box, Alexa / Echo, Sonoff or Wake-on-LAN, or asks what a
+  device in their network sends or talks to, or wants to see a device's temperatures, power or
+  levels - even when they do not say "scan" or "remote control" explicitly.
 compatibility: Python 3.11+, Windows/macOS/Linux, same LAN as the devices. Creates its own venv.
 ---
 
@@ -55,6 +59,13 @@ plain language. Run every command from the skill directory as
 6. **Be honest about reach.** Some device classes are listed but not controllable (phones,
    printers, devices whose only route is a cloud nobody has agreed to). Say so and explain why
    in one sentence; do not improvise hacks.
+7. **Every device gets a real look.** A device is not "unknown" or "not controllable" because
+   no adapter claimed it. For each one: look for a way to talk to it (`survey`), look at what
+   it sends (`listen`, and `capture` through the FRITZ!Box for devices that stay silent), and
+   where it has values worth seeing (a heat pump's temperatures, power, levels) give it a
+   panel in the phone remote (`panel`). Only then say what is and is not possible, with the
+   reason the survey gave. This look stays inside rules 1 and 2: connects, GET requests and
+   listening; no passwords tried, no traffic redirected, nothing decrypted.
 
 ## Workflow
 
@@ -65,10 +76,12 @@ python scripts/rce.py onboard
 ```
 
 Scans, installs only the packages the found devices need (one run; `--no-install` just lists
-them), and returns one JSON document: `summary`, `devices` grouped into `ready`,
+them), listens to what the devices announce and surveys every one of them (rule 7; `--quick`
+skips that), and returns one JSON document: `summary`, `devices` grouped into `ready`,
 `needs_pairing`, `needs_login`, `needs_cloud`, `unavailable`, `unsupported`, any `warnings`
 about the network (VPN, public network profile, blocked multicast), whether the phone remote
-runs, and `next_steps` in the order to do them. Tell the user the summary in one or two
+runs, `ways` (per device the best way in and a verdict), `panels` (devices that already show
+readings), and `next_steps` in the order to do them. Tell the user the summary in one or two
 sentences, then walk through `next_steps` one at a time: network fixes first, then pairings
 (codes may come through chat), then logins (the user types those themselves), then `cloud`
 steps, `optional` steps only if they want the fuller control, the phone remote last.
@@ -91,7 +104,8 @@ Takes 10-20 s. Shows a numbered table: id, name, IP, type, make/model, control
 terminal (that is you) the output is JSON with the same fields plus `reasons`, `services`,
 `open_ports`, `note`. Present it to the user as a short list grouped by controllable vs not.
 Flags: `--cidr 10.0.0.0/24` to scan another subnet, `--no-fritz`, `--no-ports` (faster),
-`--all` (include ARP-known but silent hosts), `--budget 10` (listen longer on quiet networks).
+`--all` (include ARP-known but silent hosts), `--budget 10` (listen longer on quiet networks),
+`--deep` (about 20 s more: also listen and survey every device; adds `ways` to the output).
 
 `python scripts/rce.py list` reprints the last scan without rescanning. Devices keep a stable
 `id` (based on MAC) across scans; the user can `rename <device> <name>`.
@@ -229,11 +243,40 @@ isolation (ask; `--cidr` scans another subnet; Windows Firewall may ask once to 
 device that was there yesterday is asleep: `do <device> wake`. `not paired` / `InvalidAuth` after
 it worked before: `pair <device> --force`. On macOS and Linux the interpreter is `python3`.
 
-## Unknown or uncontrollable devices
+## Every device: ways in, traffic, readings
 
-When `controllable` is `no`, the JSON `note` says why (cloud-only, phone, printer, protocol needs
-a hub): pass that on in one sentence; do not improvise control. For devices rce cannot place,
-`probe` shows what they offer over open, documented protocols:
+Rule 7 in commands. Details, the panel format and how to build a panel are in
+`references/reading-devices.md`; read it before building one.
+
+```
+python scripts/rce.py survey [<device>] [--all-ports]   # ways to talk to it, best first, with a verdict
+python scripts/rce.py listen [--seconds 20]             # what devices announce on their own (passive)
+python scripts/rce.py capture [<device> ...]            # what they send, recorded by the FRITZ!Box
+python scripts/rce.py panel <device> [spec | set <file.json> | remove]   # its readings
+```
+
+- **`survey`** gives each way a state: `ready`, `readable` (values without a login),
+  `needs_pairing`, `needs_login`, `needs_agreement` (cloud), `needs_key` (a local protocol that
+  needs a key from the vendor account, e.g. Tuya), `open` (a port answers, nothing speaks it
+  yet). Pass on the `verdict` and do the `next` step. No way found: say so with the reason, and
+  offer the capture.
+- **`listen`** needs nothing and sends nothing. **`capture`** needs the FRITZ!Box login the user
+  types themselves (rule 4) and keeps only who the device talked to, never contents. Only
+  encrypted connections to the vendor and no open port means cloud-only; say that plainly.
+- **`panel`**: a device with a panel shows its values at the top of its page in the phone
+  remote (heat pump: outside, flow, return, hot water, compressor; meter: power; printer: ink;
+  router: throughput). When the survey says `readable` or `open` and the values matter to the
+  user, build the panel: find where the values are, get their meaning from the maker's
+  documentation (never guess Modbus registers), write the spec, `panel <device> set <file>`,
+  check the first read, then point the user to the device in the phone remote. A panel only
+  reads; switching a device is an adapter with confirm-first actions.
+
+The phone remote shows the same under "Connection & traffic" on every device's page, with
+buttons to survey, listen and record again.
+
+When `controllable` is `no`, the JSON `note` says why (cloud-only, phone, protocol needs a hub):
+pass that on in one sentence; do not improvise control. For a closer look at one port or
+service, `probe` shows what a device offers over open, documented protocols:
 
 ```
 python scripts/rce.py probe <device> ports | mdns | upnp | dial | http <port> [path]
@@ -250,6 +293,8 @@ pairing route, never try passwords. Details and limits are in `references/troubl
 - `references/protocols.md` - per device class: library, discovery signature, pairing flow,
   capabilities, power-on behaviour, known risks, sources. Read the section for a class before
   explaining its limits to the user.
+- `references/reading-devices.md` - survey states, what listening and capturing show, the panel
+  spec and how to build a panel for a concrete device. Read it before building a panel.
 - `references/adding-an-adapter.md` - how adapters are built; use it when the user wants a new
   device class supported.
 - `references/fingerprints.md` - how identification works and how to add a rule when a device

@@ -1,0 +1,21 @@
+{
+ "title": "Printer",
+ "layout": "printer",
+ "note": "Read from the printer's own status page (no login). Seen working on an Epson XP-2200.",
+ "match": {"class": ["printer"], "vendor": "epson"},
+ "readings": [
+  {"key": "status", "label": "Status", "kind": "state",
+   "source": {"type": "http_text", "tls": true, "port": 443, "path": "/PRESENTATION/HTML/TOP/PRTINFO.HTML",
+              "regex": "id=\"PRT_STATUS\".*?<div class=\"preserve-white-space\">([^<]+)</div>"}},
+  {"key": "ink", "kind": "level", "unit": "%", "min": 0, "max": 100,
+   "each": {"type": "http_text", "tls": true, "port": 443, "path": "/PRESENTATION/HTML/TOP/PRTINFO.HTML",
+            "regex": "class='tank' style='background:linear-gradient\\(to top, (#[0-9A-Fa-f]{6}) 0%, #[0-9A-Fa-f]{6} (\\d+)%.*?class='clrname'>([^<]+)<"},
+   "fields": {"color": 1, "value": 2, "label": 3}},
+  {"key": "wifi", "label": "Wi-Fi signal", "kind": "state", "optional": true,
+   "source": {"type": "http_text", "tls": true, "port": 443, "path": "/PRESENTATION/HTML/TOP/PRTINFO.HTML",
+              "regex": "Signal Strength</bdi>&nbsp;:</td><td class=\"item-value\">([^<]+)<"}},
+  {"key": "link", "label": "Connection", "kind": "state", "optional": true,
+   "source": {"type": "http_text", "tls": true, "port": 443, "path": "/PRESENTATION/HTML/TOP/PRTINFO.HTML",
+              "regex": "Connection Status</bdi>&nbsp;:</td><td class=\"item-value\">([^<]+)<"}}
+ ]
+}

@@ -109,6 +109,9 @@ GENERIC = {
     "esp_device": ClassInfo("esp_device", "ESP8266/ESP32 device", ("tasmota",), note="Could be Tasmota, ESPHome or other firmware; try the Tasmota adapter."),
     "printer": ClassInfo("printer", "Network printer", (), note="Printers are listed, not controlled."),
     "nas": ClassInfo("nas", "NAS", ("wol",), note="NAS detected; wake via WoL only."),
+    "modbus_device": ClassInfo("modbus_device", "Device with Modbus (heat pump, inverter, wallbox, meter)", (),
+                               note="Modbus TCP is open: its registers can be read without a login. With the maker's "
+                                    "register list its values get a panel (rce panel)."),
     "iot_unknown": ClassInfo("iot_unknown", "Smart device (unknown make)", ()),
     "unknown": ClassInfo("unknown", "Unknown device", ()),
 }
@@ -151,6 +154,7 @@ PORT_RULES: list[tuple[set[int], str, float, str]] = [
     ({631, 9100}, "@printer", 0.6, "IPP / JetDirect open"),
     ({5000}, "@nas", 0.4, "Port 5000 open (Synology DSM?)"),
     ({62078}, "@phone_ios", 0.8, "iOS lockdown port open"),
+    ({502}, "@modbus_device", 0.45, "Modbus TCP port open"),
 ]
 
 HOSTNAME_RULES: list[tuple[str, str, float]] = [
