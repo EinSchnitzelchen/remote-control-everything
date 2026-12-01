@@ -274,7 +274,7 @@ back, `rce logout <adapter>` removes the stored sign-in.
 ### Xbox (`xbox`) - Tier 2
 
 - Discovery: SmartGlass discovery broadcast; console Live ID.
-- Library: `xbox-smartglass-core` 1.3 (archived 2021).
+- Library: `xbox-smartglass-core` 1.3 (archived 2021). It installs on Python 3.11 only: a pinned dependency uses a module that Python 3.12 removed, and `rce setup xbox` says so there.
 - Login: `rce login xbox` stores the console's Live ID (*Settings > System > Console info*). Power-off needs a connection, which most consoles only grant with an Xbox Live token; anonymous connection works only if the console allows it.
 - Capabilities: `status`, `on` (power-on packet with the Live ID; console must be in Instant-on mode), `off` (anonymous connection only, otherwise a hint), `discover`. Media keys and title launch are not implemented.
 - Risk: **high** (archived library, pins pydantic 1 while pyatv needs pydantic 2); degrades to detection-only when the import fails.

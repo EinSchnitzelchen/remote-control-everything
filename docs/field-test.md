@@ -88,6 +88,8 @@ forms in the phone remote, never through chat), and every cloud route is their d
 - Routers other than FRITZ!Box: no host list from the router and no capture; scanning,
   listening and the survey work the same.
 - Tuya / Smart Life devices are found and explained, not controlled (local key needed).
+- Xbox: the adapter's library installs on Python 3.11 only; on 3.12 / 3.13 `rce setup xbox` fails and
+  says why. Everything else works on 3.11 - 3.13.
 - Ring, Blink, Ecovacs: cloud only, listed with the reason.
 - The phone remote speaks plain HTTP inside the home network; the login forms say so.
 - No shipped heat pump profile: a panel is built per model.

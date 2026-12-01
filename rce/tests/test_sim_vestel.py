@@ -13,9 +13,13 @@ from sims.vestel import PortBusy, VestelTv  # noqa: E402
 from rce.adapters.vestel import KEYS, Adapter  # noqa: E402
 
 
+RUNNING: list[VestelTv] = []          # simulators of the current test; do() waits for them to settle
+
+
 @pytest.fixture
 def tv_factory(make_device, inventory):
-    started: list[VestelTv] = []
+    started = RUNNING
+    started.clear()
 
     def make(**kwargs):
         sim = VestelTv(**kwargs)
@@ -31,10 +35,14 @@ def tv_factory(make_device, inventory):
     yield make
     for sim in started:
         sim.stop()
+    started.clear()
 
 
 def do(adapter, action, *args):
-    return asyncio.run(adapter.do(action, list(args)))
+    res = asyncio.run(adapter.do(action, list(args)))
+    for sim in RUNNING:
+        sim.wait_idle()            # like the TV, the simulator acts a moment after it answered
+    return res
 
 
 def test_status_reads_power_state_and_model(tv_factory):
@@ -49,10 +57,6 @@ def test_status_reads_power_state_and_model(tv_factory):
 def test_keys_arrive_in_the_documented_form(tv_factory):
     sim, tv = tv_factory()
     assert do(tv, "ok").ok and do(tv, "home").ok and do(tv, "key", "1048").ok
-    import time
-    deadline = time.monotonic() + 3                 # the simulator books a key a moment after it answered
-    while len(sim.keys) < 3 and time.monotonic() < deadline:
-        time.sleep(0.05)
     assert sim.keys == [KEYS["ok"], KEYS["home"], 1048]
     method, path, ctype, body = sim.requests[0]
     assert (method, path) == ("POST", "/apps/SmartCenter")

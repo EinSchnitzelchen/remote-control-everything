@@ -109,6 +109,12 @@ def explain_pip_failure(output: str) -> str | None:
                            "adapters are not affected.")
         return base + (f"Use Python {TESTED_PY[0][0]}.{TESTED_PY[0][1]}-{TESTED_PY[1][0]}.{TESTED_PY[1][1]} for the rce "
                        f"venv (delete scripts/.venv and re-run with that interpreter), or do without this adapter.")
+    if "no module named 'imp'" in low or "no module named 'distutils'" in low:
+        # a library that was last released before Python 3.12 removed these modules (xbox-smartglass-core
+        # pins such a version of 'construct'): it cannot be built on a newer Python, on any system
+        return (f"This adapter's library is no longer maintained and cannot be installed on Python {py}; it needs "
+                f"Python 3.11. The other adapters are not affected. To use it, build the rce venv with Python 3.11 "
+                f"(delete scripts/.venv and re-run with that interpreter).")
     if "no matching distribution found" in low or "could not find a version that satisfies" in low:
         m = re.search(r"no matching distribution found for ([^\s]+)", output, re.I)
         what = m.group(1) if m else "a required package"

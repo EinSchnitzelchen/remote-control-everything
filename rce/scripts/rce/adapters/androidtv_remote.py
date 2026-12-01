@@ -9,6 +9,8 @@ import asyncio
 
 from .base import Action, Arg, BaseAdapter, PairContext, Result
 
+CONNECT_TIMEOUT = 8.0
+
 # Friendly names -> deep links the TV resolves to the installed app.
 APP_LINKS = {
     "netflix": "https://www.netflix.com/title", "youtube": "https://www.youtube.com",
@@ -118,7 +120,9 @@ class Adapter(BaseAdapter):
         if self.persistent and kept is not None:
             return kept
         remote = self._remote()
-        await remote.async_connect()
+        # Without a limit of our own, a TV that is off answers nothing and the connect waits for the
+        # operating system to give up: about 20 s on Windows, two minutes on Linux and macOS.
+        await asyncio.wait_for(remote.async_connect(), CONNECT_TIMEOUT)
         if self.persistent:
             self._session = remote
             remote.keep_reconnecting()    # the library re-opens the session if the TV drops it

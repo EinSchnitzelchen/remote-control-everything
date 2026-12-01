@@ -98,7 +98,18 @@ class _Remote(socketserver.BaseRequestHandler):
     """Port 56789: SmartCenter keys/commands and the DIAL REST service."""
 
     def handle(self):
+        # A real TV answers first and acts a moment later; the simulator does the same. `busy` lets a
+        # test wait until that moment has passed (VestelTv.wait_idle) instead of racing it.
         sim: VestelTv = self.server.sim
+        with sim.lock:
+            sim.busy += 1
+        try:
+            self._handle(sim)
+        finally:
+            with sim.lock:
+                sim.busy -= 1
+
+    def _handle(self, sim: "VestelTv"):
         try:
             method, path, headers, body = _read_http(self.request)
         except OSError:
@@ -197,6 +208,7 @@ class VestelTv:
         self.requests: list[tuple[str, str, str, str]] = []
         self.ws_clients: list[socket.socket] = []
         self.lock = threading.Lock()
+        self.busy = 0                     # requests on the key port that are still being worked on
         self.stopping = False
         self._servers: list[_Server] = []
 
@@ -244,6 +256,12 @@ class VestelTv:
                     sock.sendall(frame)
                 except OSError:
                     pass
+
+    def wait_idle(self, timeout: float = 5.0) -> None:
+        """Return once every request received so far has been fully handled."""
+        deadline = time.monotonic() + timeout
+        while self.busy and time.monotonic() < deadline:
+            time.sleep(0.01)
 
     def answer_command(self, command: str) -> None:
         if command == "tvstate":

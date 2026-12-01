@@ -1,3 +1,4 @@
 # Version ranges = what the adapter was written and contract-tested against (see tests/test_contracts.py).
-# archived upstream (2021); exact version
+# archived upstream (2021); exact version. Its pinned 'construct' imports the module 'imp', which
+# Python 3.12 removed: this extra installs on Python 3.11 only (bootstrap says so when it fails).
 xbox-smartglass-core==1.3.0

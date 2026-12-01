@@ -54,3 +54,10 @@ def test_every_adapter_extra_has_a_requirements_file():
             assert (SCRIPTS / f"requirements-{cls.extra}.txt").exists(), f"{name}: requirements-{cls.extra}.txt missing"
         if cls.import_check and cls.import_check not in ("wakeonlan",):
             assert cls.extra, f"{name} needs '{cls.import_check}' but names no extra to install it"
+
+
+def test_library_from_before_python_312_gets_a_plain_explanation():
+    output = ("  import struct, io, binascii, itertools, collections, pickle, sys, os, tempfile, hashlib, importlib, imp\n"
+              "ModuleNotFoundError: No module named 'imp'\nERROR: Failed to build 'construct' when getting requirements to build wheel")
+    hint = bootstrap.explain_pip_failure(output)
+    assert "no longer maintained" in hint and "Python 3.11" in hint and "other adapters are not affected" in hint
