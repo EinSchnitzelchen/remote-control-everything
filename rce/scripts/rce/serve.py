@@ -292,7 +292,8 @@ class RemoteHandler(BaseHTTPRequestHandler):
             from .scan import scan
             with self.lock:
                 _, meta = scan(use_fritz=True, probe_ports=True)
-            self._send(200, {"devices": api.list_devices(Inventory()), "meta": meta})
+            self._send(200, {"devices": api.list_devices(Inventory()), "meta": meta,
+                             "other_network": bool(meta.get("other_network"))})
             return
         if parts == ["api", "scenes"]:
             from . import scenes

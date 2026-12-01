@@ -15,9 +15,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from . import places
 from .models import Device
 
-RCE_HOME = Path(os.environ.get("RCE_HOME", Path.home() / ".rce"))
+# The data folder of the place in use (rce/places.py): ~/.rce at home, ~/.rce/places/<name> elsewhere.
+RCE_HOME, PLACE = places.resolve()
 DEVICES_FILE = RCE_HOME / "devices.json"
 PENDING_DIR = RCE_HOME / "pending"
 

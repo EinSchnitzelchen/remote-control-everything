@@ -103,8 +103,22 @@ def build_device(host: Host, inv: Inventory) -> Device:
     )
 
 
+def other_network(inv: Inventory, gateway_mac: str | None) -> dict[str, Any] | None:
+    """Set when this scan ran behind another router than the one the inventory belongs to."""
+    known = inv.meta.get("gateway_mac")
+    if not gateway_mac or not known or gateway_mac == known or not inv.devices:
+        return None
+    return {"message": "This is a different network than the one this inventory belongs to (another router "
+                       "answered as gateway). Nothing was saved.",
+            "known_network": inv.meta.get("network"),
+            "hint": "Somewhere else (a friend's home, the office): `rce place use <name>` keeps that network's "
+                    "devices, pairings and logins apart from home; then scan again. Router replaced at home: "
+                    "`rce discover --same-place`."}
+
+
 async def scan_async(cidr: str | None = None, budget: float = 6.0, use_fritz: bool = True,
-                     probe_ports: bool = True, include_offline: bool = False) -> tuple[list[Device], dict[str, Any]]:
+                     probe_ports: bool = True, include_offline: bool = False,
+                     same_place: bool = False) -> tuple[list[Device], dict[str, Any]]:
     t0 = time.perf_counter()
     ctx = netinfo.detect(cidr)
     hosts: dict[str, Host] = {}
@@ -144,6 +158,8 @@ async def scan_async(cidr: str | None = None, budget: float = 6.0, use_fritz: bo
             h.vendor = oui.vendor(h.mac)
 
     inv = Inventory()
+    gateway_mac = hosts[ctx.gateway].mac if ctx.gateway and ctx.gateway in hosts else None
+    foreign = None if (same_place or cidr) else other_network(inv, gateway_mac)
     devices: list[Device] = []
     for ip in sorted(hosts, key=lambda s: tuple(int(x) for x in s.split("."))):
         h = hosts[ip]
@@ -152,7 +168,14 @@ async def scan_async(cidr: str | None = None, budget: float = 6.0, use_fritz: bo
         if not h.alive and not include_offline:
             continue
         dev = build_device(h, inv)
-        devices.append(inv.merge(dev))
+        devices.append(dev if foreign else inv.merge(dev))
+    if foreign:
+        # another network: show what is here, keep the inventory (and its logins) out of it
+        return devices, {"network": str(ctx.network), "local_ip": ctx.local_ip, "gateway": ctx.gateway,
+                         "interface": ctx.interface, "duration_s": round(time.perf_counter() - t0, 1),
+                         "sources": status, "hosts_seen": len(hosts), "warnings": [], "other_network": foreign}
+    if gateway_mac and not cidr:
+        inv.meta["gateway_mac"] = gateway_mac
     # Devices we knew but did not hear from are asleep, not gone: keep them, marked offline,
     # so the user can still wake them.
     seen_ids = {d.id for d in devices}

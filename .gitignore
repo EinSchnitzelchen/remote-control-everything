@@ -5,3 +5,4 @@ __pycache__/
 rce-workspace/
 .pytest_cache/
 .venv-*/
+dist/

@@ -20,6 +20,7 @@
     rce capture [<device> ...] [--seconds 30]   # what devices send, recorded by the FRITZ!Box
     rce traffic <device>                    # what was heard and captured for one device
     rce panel <device> [spec | set <file.json> | remove]   # a device's readings (heat, power, ink ...)
+    rce place [list] | use <name> | use home | remove <name> --yes   # another network: its own data folder
     rce scene list | save <name> "<device> <action> [args]" ... | run <name> | show <name> | delete <name>
     rce adapter scaffold <name> [--library pkg] [--port N] [--pairing] [--login]   # development
 
@@ -109,7 +110,12 @@ def _deep(inv: Inventory, listen_seconds: float = 12.0) -> dict:
 def cmd_discover(args) -> int:
     from rce.scan import scan
     devices, meta = scan(cidr=args.cidr, budget=args.budget, use_fritz=not args.no_fritz,
-                         probe_ports=not args.no_ports, include_offline=args.all)
+                         probe_ports=not args.no_ports, include_offline=args.all, same_place=args.same_place)
+    if meta.get("other_network"):
+        other = meta["other_network"]
+        out({"ok": False, **other, "devices": [d.to_dict() for d in devices], "meta": meta},
+            f"{other['message']}\n{len(devices)} device(s) seen here.\n({other['hint']})")
+        return 8
     deep = _deep(Inventory()) if args.deep else None
     if JSON_MODE or not sys.stdout.isatty():
         emit_json({"devices": [d.to_dict() for d in devices], "meta": meta, **({"ways": deep} if deep else {})})
@@ -554,12 +560,55 @@ def cmd_panel(args) -> int:
     return 0 if res.get("ok") else 1
 
 
+def cmd_place(args) -> int:
+    """Places keep each network's devices, pairings and logins apart (rce/places.py)."""
+    from rce import places, serve
+    what = args.what or "list"
+    if what == "list":
+        res = places.listing()
+    elif what == "use" and args.name:
+        cfg = serve.load_config()
+        was_running = serve.is_running(cfg)
+        res = places.use(args.name)
+        if res["ok"] and was_running:
+            # the phone remote belongs to a place: stop the old one, start it for the new place
+            serve.stop_running(cfg)
+            import subprocess
+            started = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--json", "serve", "--background"],
+                                     capture_output=True, text=True, timeout=60)
+            try:
+                res["remote"] = json.loads(started.stdout)
+            except Exception:
+                res["remote"] = {"ok": False, "message": "the phone remote did not restart; run: rce serve --background"}
+        if res["ok"]:
+            res["hint"] = ("An empty place: run `rce onboard` to scan this network." if res.get("new") else
+                           "Run `rce discover` to see what is on now.")
+            if res.get("remote", {}).get("urls"):
+                res["hint"] += " The phone remote's link at this place: " + res["remote"]["urls"][0]
+    elif what == "remove" and args.name:
+        if not args.yes:
+            res = {"ok": False, "needs_confirmation": True,
+                   "message": f"removing '{args.name}' deletes its devices, pairings, scenes and panels",
+                   "hint": "ask the user, then rerun with --yes"}
+            out(res, res["message"])
+            return 6
+        res = places.remove(args.name)
+    else:
+        res = {"ok": False, "message": "usage: rce place [list] | use <name> | use home | remove <name> --yes"}
+    out(res, res["message"] + (f"\n({res['hint']})" if res.get("hint") else ""))
+    return 0 if res.get("ok") else 1
+
+
 def cmd_onboard(args) -> int:
     """Scan, install what the found devices need, and say what is left to do."""
     import bootstrap
     from rce import onboard, serve
     from rce.scan import scan
     devices, meta = scan(cidr=args.cidr, budget=args.budget)
+    if meta.get("other_network"):
+        other = meta["other_network"]
+        out({"ok": False, **other, "devices_seen": len(devices)}, f"{other['message']} ({other['hint']})")
+        return 8
     warnings: list[dict] = meta.get("warnings") or []
     installed: list[str] = []
     failed: list[dict] = []
@@ -776,6 +825,8 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--no-fritz", action="store_true", help="skip the FRITZ!Box host list")
     d.add_argument("--no-ports", action="store_true", help="skip TCP signature port probes")
     d.add_argument("--all", action="store_true", help="include hosts known to ARP but not responding")
+    d.add_argument("--same-place", action="store_true",
+                   help="the router was replaced: accept the new one for this inventory")
     d.add_argument("--deep", action="store_true",
                    help="also listen to what devices announce and look for ways to talk to each one (about 20 s more)")
     d.set_defaults(func=cmd_discover)
@@ -890,6 +941,12 @@ def build_parser() -> argparse.ArgumentParser:
     pn.add_argument("what", nargs="?", help="show (default), spec, set <file.json>, remove")
     pn.add_argument("file", nargs="?")
     pn.set_defaults(func=cmd_panel)
+
+    pl = sub.add_parser("place", help="one data folder per network: list | use <name> | use home | remove <name>")
+    pl.add_argument("what", nargs="?")
+    pl.add_argument("name", nargs="?")
+    pl.add_argument("--yes", action="store_true")
+    pl.set_defaults(func=cmd_place)
 
     ob = sub.add_parser("onboard", help="first-time setup: scan, install what is needed, checklist")
     ob.add_argument("--cidr", help="network to scan instead of the auto-detected one")

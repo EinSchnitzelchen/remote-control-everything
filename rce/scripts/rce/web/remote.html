@@ -233,6 +233,7 @@ try { if (token) { localStorage.setItem('rce.token', token); history.replaceStat
 // ---- language ------------------------------------------------------------------------
 const I18N = {
   en: {
+    otherNetwork: 'This is another network than the one these devices belong to. Nothing was saved. On the PC: rce place use <name>, then scan again.',
     pRunning: 'running', pIdle: 'idle', pOf: 'of {n} {unit}', pNoValues: 'The device did not return its values just now.', tagValues: 'readings',
     iTitle: 'Connection & traffic', iNoSurvey: 'Not looked at yet: which ways are there to talk to this device?', iSurvey: 'Look for ways in',
     iSurveyAgain: 'Look again', iSurveying: 'Looking, a few seconds …', iLocal: 'local network', iSends: 'What the device sends',
@@ -281,6 +282,7 @@ const I18N = {
     fFav: 'Favorite', fHide: 'Hide from the list', saved: 'Saved', saveFailed: 'Could not save',
   },
   de: {
+    otherNetwork: 'Das ist ein anderes Netz als das, zu dem diese Geräte gehören. Nichts wurde gespeichert. Am PC: rce place use <name>, dann neu scannen.',
     pRunning: 'läuft', pIdle: 'ruht', pOf: 'von {n} {unit}', pNoValues: 'Das Gerät hat gerade keine Werte geliefert.', tagValues: 'Messwerte',
     iTitle: 'Verbindung & Datenverkehr', iNoSurvey: 'Noch nicht untersucht: Auf welchen Wegen lässt sich dieses Gerät ansprechen?', iSurvey: 'Verbindungswege suchen',
     iSurveyAgain: 'Erneut suchen', iSurveying: 'Suche, ein paar Sekunden …', iLocal: 'lokales Netz', iSends: 'Was das Gerät sendet',
@@ -512,7 +514,7 @@ function card(d, muted=false) {
 }
 async function rescan() {
   led.className = 'led busy'; showToast(t('scanning'), '', 20000);
-  try { const {data} = await api('/api/scan', {method:'POST', body:'{}'}); state.devices = data.devices || []; showToast(t('found', {n: state.devices.length}), 'ok'); }
+  try { const {data} = await api('/api/scan', {method:'POST', body:'{}'}); state.devices = data.devices || []; if (data.other_network) showToast(t('otherNetwork'), 'err', 9000); else showToast(t('found', {n: state.devices.length}), 'ok'); }
   catch (e) { showToast(t('scanFailed'), 'err'); }
   led.className = 'led'; if (state.view === 'list') renderList();
 }

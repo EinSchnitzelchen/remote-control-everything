@@ -243,6 +243,25 @@ isolation (ask; `--cidr` scans another subnet; Windows Firewall may ask once to 
 device that was there yesterday is asleep: `do <device> wake`. `not paired` / `InvalidAuth` after
 it worked before: `pair <device> --force`. On macOS and Linux the interpreter is `python3`.
 
+## Another network: places
+
+Everything rce stores (devices, pairings, logins, cloud consent, scenes, panels, the phone
+remote's link) belongs to the network it was found in. When the user is somewhere else with
+this computer (a friend's home, the office), switch before the first scan:
+
+```
+python scripts/rce.py place                    # the place in use and the ones that exist
+python scripts/rce.py place use <name>         # e.g. toms-flat; `place use home` goes back
+python scripts/rce.py place remove <name> --yes    # only after the user said so
+```
+
+A new place starts empty: run `onboard`. The phone remote restarts with another link; give the
+user the new one from the output. If `discover` or `onboard` answers with `other_network`
+(exit 8), the scan ran behind another router and saved nothing: ask the user where they are,
+then `place use <name>` and scan again, or `discover --same-place` if they replaced their
+router at home. In someone else's network everything is the owner's decision: they ask for the
+scan, type their own passwords, and agree to any cloud route themselves.
+
 ## Every device: ways in, traffic, readings
 
 Rule 7 in commands. Details, the panel format and how to build a panel are in

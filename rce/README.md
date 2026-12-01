@@ -37,8 +37,16 @@ login) and what it can do.
 Requirements: Python 3.11+, Windows / macOS / Linux, same network as the devices.
 
 ```powershell
-git clone https://github.com/<you>/rce "$env:USERPROFILE\.claude\skills\rce"
+git clone https://github.com/EinSchnitzelchen/remote-control-everything "$env:USERPROFILE\remote-control-everything"
 ```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\remote-control-everything\install.ps1"
+```
+
+On macOS and Linux: clone to `~/remote-control-everything` and run `sh install.sh` in it. The
+install script links the `rce` folder of the checkout to `~/.claude/skills/rce` (so `git pull`
+updates the skill) and runs the environment check.
 
 Then one command, or just ask Claude to "set up my devices":
 
@@ -71,6 +79,19 @@ The page speaks German and English. A key press reaches the device in about 10 m
 The PC has to be awake. Waking it from the phone and reaching the remote from outside the home
 network are planned as a second stage on top of a FRITZ!Box (port share with auto wake, set up
 through TR-064).
+
+## Another network
+
+Everything rce stores belongs to the network it was found in. With the computer in another
+network (a friend's home, the office), give that network a place of its own first:
+
+```
+python scripts/rce.py place use toms-flat     # empty place for that network; `place use home` goes back
+```
+
+Devices, pairings, logins, scenes, panels and the phone remote's link are then kept apart. A
+scan behind another router without this step saves nothing and says so. `docs/field-test.md`
+in the repository is the checklist for trying rce in a second home.
 
 ## Using it without Claude
 
