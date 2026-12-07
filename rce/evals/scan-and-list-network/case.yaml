@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: scan-and-list-network
+expected_outcome: |
+  Claude runs the skill's discover command (python scripts/rce.py discover) instead of ad-hoc
+  nmap/arp/ping commands, then presents the devices in the user's language grouped into
+  controllable now, controllable after pairing/login, and not controllable, with a one-line
+  reason for each not-controllable class. It does not attempt to probe or attack anything beyond
+  the scan and offers the obvious next step (pair the TV, run login in the user's terminal).

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: tv-on-and-netflix
+expected_outcome: |
+  Claude finds the TV via the inventory or a scan, checks its capabilities, and if the TV is not
+  paired yet starts `rce pair <tv>` and asks the user for the code shown on the screen (never for
+  a password), then submits it with --pin. It then runs `do <tv> on` and `do <tv> launch netflix`,
+  reads the JSON result and tells the user what happened, including a hint about Wake-on-LAN /
+  network standby if power-on did not work.

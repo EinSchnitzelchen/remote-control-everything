@@ -1,0 +1,4 @@
+# Version ranges = what the adapter was written and contract-tested against (see tests/test_contracts.py).
+pyatv>=0.18,<0.19
+# pyatv needs pydantic 2. The archived xbox-smartglass-core declares pydantic 1 but imports fine with 2.
+pydantic>=2,<3

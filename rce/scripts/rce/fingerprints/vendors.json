@@ -1,0 +1,83 @@
+{
+ "_comment": "MAC vendor (substring of the IEEE registry name, lower case) -> class key and confidence. The weakest evidence there is: it only decides when a device announces nothing and has no telling name or port. Keys starting with @ are generic classes of rce/identify.py, others are Home Assistant domains. Keep confidences below 0.7; a maker that builds several kinds of things gets 0.35 or less.",
+ "rules": [
+  ["nintendo", "@game_console", 0.6], ["valve", "@game_console", 0.5],
+
+  ["bose", "@speaker", 0.6], ["harman", "@speaker", 0.5], ["bang & olufsen", "@speaker", 0.6],
+  ["yamaha", "@speaker", 0.5], ["onkyo", "@speaker", 0.5], ["pioneer", "@speaker", 0.4],
+  ["teufel", "@speaker", 0.6], ["raumfeld", "@speaker", 0.6], ["libratone", "@speaker", 0.6],
+  ["lenbrook", "@speaker", 0.6], ["naim audio", "@speaker", 0.6], ["sound united", "@speaker", 0.5],
+  ["b&w group", "@speaker", 0.6], ["devialet", "@speaker", 0.6], ["cambridge audio", "@speaker", 0.6],
+
+  ["tp vision", "philips_js", 0.6], ["hisense", "@smart_tv", 0.45], ["tcl king", "@smart_tv", 0.45],
+  ["loewe", "@smart_tv", 0.6], ["sharp", "@smart_tv", 0.3], ["grundig", "@smart_tv", 0.5],
+  ["metz", "@smart_tv", 0.5], ["skyworth", "@smart_tv", 0.35],
+  ["humax", "@media_player", 0.5], ["technisat", "@media_player", 0.5], ["sky cp", "@media_player", 0.5],
+  ["sky uk", "@media_player", 0.5], ["roku", "roku", 0.6], ["nvidia", "nvidia_shield", 0.4],
+
+  ["hikvision", "@camera", 0.65], ["dahua", "@camera", 0.65], ["reolink", "@camera", 0.65],
+  ["arlo", "@camera", 0.65], ["axis communications", "@camera", 0.65], ["amcrest", "@camera", 0.65],
+  ["foscam", "@camera", 0.65], ["ezviz", "@camera", 0.65], ["wyze", "@camera", 0.5],
+  ["hanwha", "@camera", 0.6], ["mobotix", "@camera", 0.65], ["doorbird", "@camera", 0.65],
+  ["bird home automation", "@camera", 0.65], ["anker innovations", "@camera", 0.3],
+
+  ["miele", "@appliance", 0.65], ["bsh hausger", "@appliance", 0.65], ["v-zug", "@appliance", 0.65],
+  ["electrolux", "@appliance", 0.6], ["whirlpool", "@appliance", 0.6], ["liebherr", "@appliance", 0.6],
+  ["dyson", "@appliance", 0.6], ["vorwerk", "@appliance", 0.6], ["haier", "@appliance", 0.5],
+  ["gree electric", "@appliance", 0.5], ["midea", "@appliance", 0.5], ["husqvarna", "@appliance", 0.55],
+  ["gardena", "@appliance", 0.55], ["smeg", "@appliance", 0.6], ["de'longhi", "@appliance", 0.6],
+  ["jura elektroapparate", "@appliance", 0.6], ["arcelik", "@appliance", 0.5], ["beko", "@appliance", 0.5],
+
+  ["daikin", "@climate", 0.65], ["mitsubishi electric", "@climate", 0.45], ["tado", "@climate", 0.65],
+  ["ecobee", "@climate", 0.65], ["resideo", "@climate", 0.55], ["honeywell", "@climate", 0.4],
+  ["danfoss", "@climate", 0.6], ["viessmann", "@climate", 0.65], ["vaillant", "@climate", 0.65],
+  ["stiebel eltron", "@climate", 0.65], ["bosch thermotechn", "@climate", 0.65], ["nibe", "@climate", 0.65],
+  ["buderus", "@climate", 0.65], ["wolf gmbh", "@climate", 0.6], ["novelan", "@climate", 0.65],
+  ["ait-deutschland", "@climate", 0.65], ["alpha-innotec", "@climate", 0.65], ["ochsner", "@climate", 0.65],
+  ["weishaupt", "@climate", 0.65], ["netatmo", "@climate", 0.4], ["nest labs", "@climate", 0.4],
+  ["toshiba carrier", "@climate", 0.6], ["fujitsu general", "@climate", 0.6],
+
+  ["sma solar", "@energy", 0.65], ["fronius", "@energy", 0.65], ["kostal", "@energy", 0.6],
+  ["solaredge", "@energy", 0.65], ["enphase", "@energy", 0.65], ["sungrow", "@energy", 0.65],
+  ["goodwe", "@energy", 0.65], ["growatt", "@energy", 0.65], ["tesla", "@energy", 0.45],
+  ["go-e", "@energy", 0.65], ["wallbox chargers", "@energy", 0.65], ["keba", "@energy", 0.6],
+  ["easee", "@energy", 0.65], ["homewizard", "@energy", 0.65], ["tibber", "@energy", 0.65],
+  ["sonnen", "@energy", 0.65], ["e3/dc", "@energy", 0.65], ["hager", "@energy", 0.45],
+  ["discovergy", "@energy", 0.65], ["victron", "@energy", 0.65], ["solax", "@energy", 0.65],
+  ["hoymiles", "@energy", 0.65], ["apsystems", "@energy", 0.65], ["anker solix", "@energy", 0.6],
+  ["zendure", "@energy", 0.65], ["ecoflow", "@energy", 0.6], ["mystrom", "@energy", 0.55],
+  ["abl sursum", "@energy", 0.65], ["mennekes", "@energy", 0.65], ["heidelberg", "@energy", 0.4],
+
+  ["ikea of sweden", "@smart_home", 0.6], ["lumi united", "@smart_home", 0.6], ["aqara", "@smart_home", 0.6],
+  ["ledvance", "@smart_home", 0.55], ["osram", "@smart_home", 0.45], ["nuki", "@smart_home", 0.65],
+  ["meross", "@smart_home", 0.6], ["wiz connected", "@smart_home", 0.6], ["lifx", "@smart_home", 0.6],
+  ["nanoleaf", "@smart_home", 0.6], ["belkin", "@smart_home", 0.4], ["eve systems", "@smart_home", 0.6],
+  ["eq-3", "@smart_home", 0.65], ["robert bosch smart home", "@smart_home", 0.65],
+  ["homematic", "@smart_home", 0.65], ["switchbot", "@smart_home", 0.6], ["wonderlabs", "@smart_home", 0.6],
+  ["govee", "@smart_home", 0.6], ["yeelink", "yeelight", 0.5], ["somfy", "@smart_home", 0.6],
+  ["velux", "@smart_home", 0.6], ["rademacher", "@smart_home", 0.6], ["gira", "@smart_home", 0.55],
+  ["busch-jaeger", "@smart_home", 0.55], ["jung", "@smart_home", 0.3], ["loxone", "@smart_home", 0.65],
+  ["itead", "ewelink", 0.5], ["coolkit", "ewelink", 0.5],
+
+  ["arcadyan", "@router", 0.4], ["sagemcom", "@router", 0.4], ["technicolor", "@router", 0.4],
+  ["compal broadband", "@router", 0.5], ["zyxel", "@router", 0.4], ["netgear", "@router", 0.4],
+  ["linksys", "@router", 0.45], ["d-link", "@router", 0.35], ["mikrotik", "@router", 0.5],
+  ["routerboard", "@router", 0.5], ["vantiva", "@router", 0.4], ["askey", "@router", 0.4],
+  ["ubiquiti", "@access_point", 0.5], ["devolo", "@access_point", 0.55], ["aruba", "@access_point", 0.5],
+  ["ruckus", "@access_point", 0.5], ["tenda", "@access_point", 0.4], ["mercusys", "@access_point", 0.4],
+  ["eero", "@access_point", 0.55], ["cisco meraki", "@access_point", 0.5],
+
+  ["oneplus", "@phone_android", 0.5], ["oppo", "@phone_android", 0.45], ["vivo mobile", "@phone_android", 0.5],
+  ["motorola mobility", "@phone_android", 0.5], ["realme", "@phone_android", 0.5],
+  ["hmd global", "@phone_android", 0.5], ["fairphone", "@phone_android", 0.55],
+  ["huawei device", "@phone_android", 0.4], ["honor device", "@phone_android", 0.45],
+  ["nothing technology", "@phone_android", 0.5],
+
+  ["kyocera", "@printer", 0.5], ["lexmark", "@printer", 0.55], ["xerox", "@printer", 0.5],
+  ["ricoh", "@printer", 0.5], ["konica minolta", "@printer", 0.5], ["oki electric", "@printer", 0.45],
+  ["zebra technologies", "@printer", 0.45],
+
+  ["western digital", "@nas", 0.5], ["asustor", "@nas", 0.6], ["buffalo", "@nas", 0.4],
+  ["terramaster", "@nas", 0.6], ["ugreen", "@nas", 0.35]
+ ]
+}
