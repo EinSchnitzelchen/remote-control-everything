@@ -411,6 +411,9 @@ def baseline(fresh: bool = False, accept_network: bool = False, no_capture: bool
         run["network_accepted"] = True
     if no_capture:
         run["capture_declined"] = True
+        # the router login was declined: the same login is not asked a second time as a setup step
+        if "login:fritz" not in run["skipped"]:
+            run["skipped"].append("login:fritz")
     if skip and skip not in run["skipped"]:
         run["skipped"].append(skip)
     inv.save()

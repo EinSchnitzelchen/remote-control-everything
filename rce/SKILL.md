@@ -115,7 +115,7 @@ it can return, and what to do:
 |---|---|---|
 | `network` | VPN, a network Windows calls Public, guest Wi-Fi or a blocked firewall would leave gaps | Tell the user each finding and its fix. After the fix: `run`. Only when the user says to go on anyway: `run_anyway` |
 | `other_network` | another router than the one the stored devices belong to | "Another network: places" |
-| `router_login` | a router that can record traffic is there, without a stored login | Ask the user to log in on the router's page in the phone remote (rule 4) and say why. Then `run`; if they decline: `declined` |
+| `router_login` | a router that can record traffic is there, without a stored login | Ask the user to log in on the router's page in the phone remote (rule 4) and say why. Then `run`; if they decline: `declined` (the router's login is then not asked again in this run) |
 | `capture` | devices are still unresolved and the router can record | Tell the user which devices, that only who they talk to is recorded for 2 minutes, and to use each one once now. Then `run` at once, with a timeout of at least 4 minutes |
 | `identify` | devices nothing could settle | Per device, show the user what `devices` lists and ask what it is. Store each answer with `answer`, then `run` |
 | `setup` | one pairing, login or cloud decision | Do this one step with the user (sections 3 and 2 below; rules 3 and 4), then `run`. If the user does not want it: `skip` |

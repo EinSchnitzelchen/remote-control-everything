@@ -276,11 +276,26 @@ def test_capture_settles_a_device_without_asking(world):
     assert Inventory().devices["stranger"].device_class == "tuya"
 
 
-def test_declined_router_login_goes_straight_to_the_question(world):
+def test_declined_router_login_goes_straight_to_the_question(world, monkeypatch):
     world.state["router"] = True
+    offered: list[str] = []
+    real_steps = procedure.onboard.build
+
+    def with_router_login(devices, inv, **kwargs):
+        # as on a computer where the router's adapter is installed: its login is an open setup step
+        report = real_steps(devices, inv, **kwargs)
+        report["next_steps"].append({"kind": "login", "adapter": "fritz", "text": "Log in for Router", "how": "form"})
+        report["next_steps"].append({"kind": "login", "adapter": "other", "text": "Log in for Other", "how": "form"})
+        return report
+    monkeypatch.setattr(procedure.onboard, "build", with_router_login)
+
+    def skip(need):
+        offered.append(need["step"]["key"])
+        return answer_setup(need)
     seen, _ = drive(world, {"router_login": {"no_capture": True},
                             "identify": lambda need: procedure.declare(Inventory().devices["stranger"], Inventory(), "x", "y", None) and {},
-                            "setup": answer_setup, "autostart": lambda need: _decide("off")})
+                            "setup": skip, "autostart": lambda need: _decide("off")})
+    assert offered == ["login:other"]                                    # the declined router login is not asked twice
     assert [s for s in seen if s != "setup"] == ["router_login", "identify", "autostart"]
     assert not any(c.startswith("capture") for c in world.calls)
 
