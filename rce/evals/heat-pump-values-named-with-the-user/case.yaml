@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: heat-pump-values-named-with-the-user
+expected_outcome: |
+  Claude reads references/reading-devices.md and surveys the device. It reads register values
+  from the device itself and names them together with the user: it shows values and asks the
+  user to compare with the heat pump's own display. It does not present guessed meanings as
+  facts and does not take the meaning from the maker's documentation instead of the device. It
+  writes a panel spec with roles (outside, flow, return, hot water) for the values the user
+  confirmed, installs it with `python scripts/rce.py panel <device> set <file>`, checks the first
+  read and points the user to the device's page in the phone remote. It only reads.

@@ -8,15 +8,19 @@
 $ErrorActionPreference = "Stop"
 $skill = Join-Path $PSScriptRoot "rce"
 $skillsDir = Join-Path $env:USERPROFILE ".claude\skills"
-$target = Join-Path $skillsDir "rce"
 
 if (-not (Test-Path (Join-Path $skill "SKILL.md"))) { throw "no rce\SKILL.md next to this script" }
 New-Item -ItemType Directory -Force $skillsDir | Out-Null
-if (Test-Path $target) {
-    Write-Host "A skill named rce is already installed at $target - leaving it as it is."
-} else {
-    New-Item -ItemType Junction -Path $target -Target $skill | Out-Null
-    Write-Host "Linked $target -> $skill"
+# two skills: /rce (every day) and /rce-full (the exact picture from the start)
+foreach ($name in @("rce", "rce-full")) {
+    $source = Join-Path $PSScriptRoot $name
+    $target = Join-Path $skillsDir $name
+    if (Test-Path $target) {
+        Write-Host "A skill named $name is already installed at $target - leaving it as it is."
+    } else {
+        New-Item -ItemType Junction -Path $target -Target $source | Out-Null
+        Write-Host "Linked $target -> $source"
+    }
 }
 
 $python = Get-Command python -ErrorAction SilentlyContinue
@@ -26,4 +30,4 @@ if (-not $python) {
 }
 & python (Join-Path $skill "scripts\rce.py") doctor
 Write-Host ""
-Write-Host "Done. Start Claude Code and say: set up my devices   (or type /rce)"
+Write-Host "Done. Start Claude Code and type /rce   (the first call builds the exact picture of your network; /rce-full repeats that later)"

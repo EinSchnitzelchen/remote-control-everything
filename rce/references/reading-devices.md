@@ -156,12 +156,12 @@ Do this when a device has values worth seeing and no panel yet: the survey says 
 1. **Find where the values are.** `rce survey <device>` names the way: a status page
    (`rce probe <device> http <port> <path>` shows the body), Modbus on 502, a UPnP service
    (`rce probe <device> upnp`).
-2. **Find what they mean.** For a status page the JSON keys usually say it. For Modbus the
-   register list must come from the maker's documentation for that exact model: search for it,
-   never guess addresses. Lists often number registers from 1 while the protocol counts from 0,
-   and say which table (input = function 4, holding = function 3) and scale (tenths of a
-   degree) apply. Read one known value first (`outside` against the display or the weather) to
-   confirm table, offset and scale before writing the rest.
+2. **Find what they mean, with the user.** For a status page the JSON keys usually say it.
+   Modbus registers carry no names: read a range, show the user the values and let them compare
+   with the device's own display (outside temperature, flow, hot water). A value counts as
+   named only when the user confirmed it; never present a guess as a fact, and do not take the
+   meaning from the maker's documentation instead of the device. Both tables are worth a look
+   (input = function 4, holding = function 3), and temperatures are usually tenths of a degree.
 3. **Write the spec** to a file, with roles so the layout fits, and install it:
    `rce panel <device> set <file.json>`. The command validates it, installs it and reads once;
    check that the values are plausible, and tell the user which ones you could confirm.

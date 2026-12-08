@@ -8,16 +8,19 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 skill="$here/rce"
-target="$HOME/.claude/skills/rce"
 
 [ -f "$skill/SKILL.md" ] || { echo "no rce/SKILL.md next to this script" >&2; exit 1; }
 mkdir -p "$HOME/.claude/skills"
-if [ -e "$target" ]; then
-    echo "A skill named rce is already installed at $target - leaving it as it is."
-else
-    ln -s "$skill" "$target"
-    echo "Linked $target -> $skill"
-fi
+# two skills: /rce (every day) and /rce-full (the exact picture from the start)
+for name in rce rce-full; do
+    target="$HOME/.claude/skills/$name"
+    if [ -e "$target" ]; then
+        echo "A skill named $name is already installed at $target - leaving it as it is."
+    else
+        ln -s "$here/$name" "$target"
+        echo "Linked $target -> $here/$name"
+    fi
+done
 
 if ! command -v python3 >/dev/null 2>&1; then
     echo "python3 was not found. Install Python 3.11 - 3.13, then run this script again." >&2
@@ -25,4 +28,4 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 python3 "$skill/scripts/rce.py" doctor
 echo
-echo "Done. Start Claude Code and say: set up my devices   (or type /rce)"
+echo "Done. Start Claude Code and type /rce   (the first call builds the exact picture of your network; /rce-full repeats that later)"

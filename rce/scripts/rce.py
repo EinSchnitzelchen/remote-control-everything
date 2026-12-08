@@ -21,6 +21,11 @@
     rce traffic <device>                    # what was heard and captured for one device
     rce panel <device> [spec | set <file.json> | remove]   # a device's readings (heat, power, ink ...)
     rce place [list] | use <name> | use home | remove <name> --yes   # another network: its own data folder
+    rce check                               # the quick round of every call: reachable? control answers? anything new?
+    rce baseline [--fresh]                  # the exact picture: every device settled; follow `need` until done
+    rce identify <device> --type T --maker M [--name N]   # store what the user says a device is
+    rce abilities <device>                  # what the device can do, found out from the device itself
+    rce autostart [status | on | off]       # phone remote at every logon; `off` removes it again
     rce scene list | save <name> "<device> <action> [args]" ... | run <name> | show <name> | delete <name>
     rce adapter scaffold <name> [--library pkg] [--port N] [--pairing] [--login]   # development
 
@@ -562,6 +567,61 @@ def cmd_panel(args) -> int:
     return 0 if res.get("ok") else 1
 
 
+def _procedure_out(payload: dict, code: int) -> int:
+    lines = [payload.get("message", "")]
+    need = payload.get("need")
+    if need:
+        lines.append(f"needed: {need['id']}")
+        if need.get("ask"):
+            lines.append(need["ask"])
+        lines += [f"  {key}: {need[key]}" for key in ("run", "answer", "yes", "no", "skip", "declined", "run_anyway") if need.get(key)]
+    if payload.get("overview"):
+        lines += ["", payload["overview"]["text"]]
+    for problem in payload.get("problems") or []:
+        lines.append(f"! {problem['name']}: {problem.get('summary')}  -> {problem.get('next_step')}")
+    out(payload, "\n".join(lines))
+    return code
+
+
+def cmd_baseline(args) -> int:
+    from rce import procedure
+    return _procedure_out(*procedure.baseline(fresh=args.fresh, accept_network=args.accept_network,
+                                              no_capture=args.no_capture, capture=args.capture, skip=args.skip))
+
+
+def cmd_check(args) -> int:
+    from rce import procedure
+    return _procedure_out(*procedure.check(capture=args.capture))
+
+
+def cmd_identify(args) -> int:
+    from rce import procedure
+    inv = Inventory()
+    dev = _resolve(inv, args.device)
+    res = procedure.declare(dev, inv, args.type, args.maker, args.name)
+    out(res, res["message"])
+    return 0 if res["ok"] else 1
+
+
+def cmd_abilities(args) -> int:
+    from rce import abilities
+    inv = Inventory()
+    dev = _resolve(inv, args.device)
+    res = abilities.collect(dev, inv)
+    inv.save()
+    lines = [f"{dev.name}: {res['summary']}"] + [f"  [{e['source']}] {e['what']}" for e in res["entries"]]
+    out({"ok": True, "device": dev.id, **res}, "\n".join(lines))
+    return 0
+
+
+def cmd_autostart(args) -> int:
+    from rce import procedure
+    res = procedure.autostart(args.what or "status")
+    lines = [res["message"]] + ([f"remove it again with: {res['remove_with']}"] if res.get("autostart") else [])
+    out(res, "\n".join(lines))
+    return 0 if res.get("ok") else 1
+
+
 def cmd_place(args) -> int:
     """Places keep each network's devices, pairings and logins apart (rce/places.py)."""
     from rce import places, serve
@@ -943,6 +1003,33 @@ def build_parser() -> argparse.ArgumentParser:
     pn.add_argument("what", nargs="?", help="show (default), spec, set <file.json>, remove")
     pn.add_argument("file", nargs="?")
     pn.set_defaults(func=cmd_panel)
+
+    bl = sub.add_parser("baseline", help="the exact picture of the network: every device settled; follow `need` until done")
+    bl.add_argument("--fresh", action="store_true", help="start over (what the user declared is kept)")
+    bl.add_argument("--accept-network", action="store_true", help="go on although the network check found an obstacle")
+    bl.add_argument("--no-capture", action="store_true", help="the user declined the router login")
+    bl.add_argument("--capture", action="store_true", help="record the unresolved devices now (blocks about two minutes)")
+    bl.add_argument("--skip", metavar="STEP", help="a setup step the user does not want, e.g. cloud:alexa")
+    bl.set_defaults(func=cmd_baseline)
+
+    ck = sub.add_parser("check", help="the quick round: every device reachable? every control route answering? anything new?")
+    ck.add_argument("--capture", action="store_true", help="record new unresolved devices now (blocks about two minutes)")
+    ck.set_defaults(func=cmd_check)
+
+    idn = sub.add_parser("identify", help="store what the user says a device is")
+    idn.add_argument("device")
+    idn.add_argument("--type")
+    idn.add_argument("--maker")
+    idn.add_argument("--name")
+    idn.set_defaults(func=cmd_identify)
+
+    ab = sub.add_parser("abilities", help="what a device can do, found out from the device itself")
+    ab.add_argument("device")
+    ab.set_defaults(func=cmd_abilities)
+
+    au = sub.add_parser("autostart", help="phone remote at every logon: status | on | off")
+    au.add_argument("what", nargs="?")
+    au.set_defaults(func=cmd_autostart)
 
     pl = sub.add_parser("place", help="one data folder per network: list | use <name> | use home | remove <name>")
     pl.add_argument("what", nargs="?")

@@ -41,6 +41,7 @@ EXTRA_PORTS: dict[int, str] = {
 }
 WEB_HINT = re.compile(r"http|upnp|rest|dsm|cast_http|roku|vestel|fritz|sonos|plex|home_assistant|samsung_rest|jointspace")
 TLS_PORTS = {443, 3001, 5001, 8002, 8443, 8883}
+ALL_PORTS_WIDTH = 1024
 STATUS_PAGE_PORTS = {80, 8080, 8000, 8081, 8888}      # where the well-known status pages below are looked for
 
 # What a port means as a way in, when no adapter claims the device: (state, what, next step)
@@ -180,10 +181,21 @@ ORDER = {"ready": 0, "readable": 1, "needs_pairing": 2, "needs_login": 3, "needs
 
 async def survey_async(dev: Device, inv: Inventory, all_ports: bool = False) -> dict[str, Any]:
     labels = {**EXTRA_PORTS, **SIGNATURE_PORTS}
-    targets = range(1, 65536) if all_ports else sorted(labels)
-    sem = asyncio.Semaphore(256 if all_ports else 96)
-    results = await asyncio.gather(*(_probe(dev.ip, p, sem, 1.5 if all_ports else 1.2) for p in targets))
-    open_ports = [p for p, ok in zip(targets, results) if ok]
+    # The labelled ports are always asked gently first: a small device answers a handful of connects
+    # but not a thousand at once, and these are the ports that matter most.
+    known = sorted(labels)
+    sem = asyncio.Semaphore(96)
+    results = await asyncio.gather(*(_probe(dev.ip, p, sem, 1.2) for p in known))
+    open_ports = [p for p, ok in zip(known, results) if ok]
+    targets = known
+    if all_ports:
+        # Every other port of a device that drops what it does not want: each attempt waits for its
+        # timeout, so the width decides the duration. 1024 at a time with 1 s each is about a minute.
+        rest = [p for p in range(1, 65536) if p not in labels]
+        wide = asyncio.Semaphore(ALL_PORTS_WIDTH)
+        results = await asyncio.gather(*(_probe(dev.ip, p, wide, 1.0) for p in rest))
+        open_ports = sorted(open_ports + [p for p, ok in zip(rest, results) if ok])
+        targets = range(1, 65536)
     reachable = bool(open_ports)
 
     web_ports = [p for p in open_ports if WEB_HINT.search(labels.get(p, "")) or p not in labels][:10]
@@ -299,6 +311,25 @@ def survey(dev: Device, inv: Inventory, all_ports: bool = False) -> dict[str, An
     _store(dev, res)
     inv.save()
     return res
+
+
+def survey_many(devices: list[Device], inv: Inventory, all_ports: bool = False) -> list[dict[str, Any]]:
+    """Survey several devices at once (the unresolved ones of a baseline) and store each result."""
+    async def run() -> list[Any]:
+        sem = asyncio.Semaphore(3)
+
+        async def one(dev: Device):
+            async with sem:
+                return await survey_async(dev, inv, all_ports)
+        return await asyncio.gather(*(one(d) for d in devices), return_exceptions=True)
+    results = _quiet(run())
+    out = []
+    for dev, res in zip(devices, results):
+        if isinstance(res, dict):
+            _store(dev, res)
+            out.append(res)
+    inv.save()
+    return out
 
 
 def survey_all(inv: Inventory, include_offline: bool = False) -> dict[str, Any]:

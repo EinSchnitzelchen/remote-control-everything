@@ -17,10 +17,10 @@ compatibility: Python 3.11+, Windows/macOS/Linux, same LAN as the devices. Creat
 
 # rce - Remote Control Everything
 
-One command finds the devices around the user, a second one drives them. The scripts do the
-network work and print JSON; your job is to run them, read the JSON, and talk to the user in
-plain language. Run every command from the skill directory as
-`python scripts/rce.py ...` (first run creates `scripts/.venv` and installs core packages, ~30 s).
+The scripts do the network work and print JSON; your job is to run them in the fixed order
+below, read the JSON, and talk to the user in plain language. Run every command from the skill
+directory as `python scripts/rce.py ...` (first run creates `scripts/.venv` and installs core
+packages, ~30 s).
 
 ## Ground rules (read these first)
 
@@ -56,41 +56,107 @@ plain language. Run every command from the skill directory as
 6. **Be honest about reach.** Some device classes are listed but not controllable (phones,
    printers, devices whose only route is a cloud nobody has agreed to). Say so and explain why
    in one sentence; do not improvise hacks.
-7. **Every device gets a real look.** A device is not "unknown" or "not controllable" because
-   no adapter claimed it. For each one: look for a way to talk to it (`survey`), look at what
-   it sends (`listen`, and `capture` where the router can record, for devices that stay silent), and
-   where it has values worth seeing (a heat pump's temperatures, power, levels) give it a
-   panel in the phone remote (`panel`). Only then say what is and is not possible, with the
-   reason the survey gave. This look stays inside rules 1 and 2: connects, GET requests and
-   listening; no passwords tried, no traffic redirected, nothing decrypted.
+7. **Every device gets settled.** No device stays "unknown". Its type, its maker and a verdict
+   on its control route are found, in this order: the scan, a look for a way to talk to it, every
+   port, listening, a capture where the router can record, and last a question to the user.
+   What a device can do is found out from the device itself and its traffic, not from the
+   maker's documentation. A value that can be read but has no name (a register of a heat pump)
+   is named together with the user: show the value, they compare with the device's display.
+   This stays inside rules 1 and 2: connects, reading requests and listening; no passwords
+   tried, no traffic redirected, nothing decrypted.
 
-## Workflow
+## The fixed procedure
 
-### 0. First time, or "set everything up": one command
+Every call goes the same way. Do not choose your own order, do not skip a step, do not add one.
+The commands hold the order; you run them and do what they ask.
+
+**Every call of this skill starts with exactly this command, before anything else:**
 
 ```
-python scripts/rce.py onboard
+python scripts/rce.py check
 ```
 
-Scans, installs only the packages the found devices need (one run; `--no-install` just lists
-them), listens to what the devices announce and surveys every one of them (rule 7; `--quick`
-skips that), and returns one JSON document: `summary`, `devices` grouped into `ready`,
-`needs_pairing`, `needs_login`, `needs_cloud`, `unavailable`, `unsupported`, any `warnings`
-about the network (VPN, public network profile, blocked multicast), whether the phone remote
-runs, `ways` (per device the best way in and a verdict), `panels` (devices that already show
-readings), and `next_steps` in the order to do them. Tell the user the summary in one or two
-sentences, then walk through `next_steps` one at a time: network fixes first, then pairings
-(codes may come through chat), then logins (the user types those themselves), then `cloud`
-steps, `optional` steps only if they want the fuller control, the phone remote last.
+- `"needs_baseline": true` -> there is no picture of this network yet: Procedure A.
+- `"other_network": true` -> see "Another network: places".
+- otherwise -> Procedure B.
 
-A `cloud` step is a decision, not a task (rule 3): devices in `needs_cloud` have no local way
-in. Say what the step's `explain` text says, in the user's language and without softening the
-"unofficial, may stop working" part, and ask. Yes: `rce cloud allow <adapter>`, then
-`rce setup <adapter>` and the login as printed. No: leave the devices listed as not set up and
-do not bring it up again. Nothing is installed or sent for such an adapter before the yes.
+Both procedures answer with one JSON document. As long as it has `"done": false` it carries
+`need`: something only the user can do. Then:
 
-Use `onboard` whenever the inventory is empty or the user asks for setup; for a quick look at a
-home that is already set up, `list` or `discover` is enough.
+1. Do what `need.ask` says, in the user's language. Ask one thing at a time.
+2. Run the command `need` names for the user's answer (`run`, or `yes` / `no` / `skip` /
+   `declined` / `answer`).
+3. Read the new result. Repeat until `"done": true`.
+
+### Procedure A: the exact picture
+
+Runs once after installation and whenever the user asks for a full scan (`/rce-full`).
+Takes about 1.5 minutes plus about 1 minute per device that cannot be identified at once.
+
+Copy this checklist and tick it off as `progress` in the results reports the steps done:
+
+```
+Baseline:
+- [ ] A1 network checked
+- [ ] A3 everything scanned, 30 s listened
+- [ ] A4 control route and verdict for every device
+- [ ] A2 router login for captures (or declined)
+- [ ] A5 unresolved devices settled
+- [ ] A6 abilities of every device collected
+- [ ] A7 packages installed; pairings, logins, cloud decisions done or skipped
+- [ ] A8 phone remote running, autostart decided
+- [ ] A9 baseline saved, overview shown
+```
+
+Start it with `python scripts/rce.py baseline` (allow 5 minutes for the command). The `need`
+it can return, and what to do:
+
+| `need.id` | What it is | What you do |
+|---|---|---|
+| `network` | VPN, a network Windows calls Public, guest Wi-Fi or a blocked firewall would leave gaps | Tell the user each finding and its fix. After the fix: `run`. Only when the user says to go on anyway: `run_anyway` |
+| `other_network` | another router than the one the stored devices belong to | "Another network: places" |
+| `router_login` | a router that can record traffic is there, without a stored login | Ask the user to log in on the router's page in the phone remote (rule 4) and say why. Then `run`; if they decline: `declined` |
+| `capture` | devices are still unresolved and the router can record | Tell the user which devices, that only who they talk to is recorded for 2 minutes, and to use each one once now. Then `run` at once, with a timeout of at least 4 minutes |
+| `identify` | devices nothing could settle | Per device, show the user what `devices` lists and ask what it is. Store each answer with `answer`, then `run` |
+| `setup` | one pairing, login or cloud decision | Do this one step with the user (sections 3 and 2 below; rules 3 and 4), then `run`. If the user does not want it: `skip` |
+| `autostart` | the phone remote can start at every logon | Ask once, with everything `ask` lists, including how to remove it. Then `yes` or `no`, then `run` |
+
+A device is settled when its type, its maker and a verdict on its control route are known.
+What it can do is then collected from the device itself (its announcements, its own service
+description, its app list, its status pages, what it was heard and seen sending, a reading
+status query), never from the maker's documentation: `python scripts/rce.py abilities <device>`
+shows the list with the source of every entry.
+
+### Procedure B: every other call
+
+`python scripts/rce.py check` did it already (about 10 seconds): every device reachable, every
+controllable device asked for its status, a look for devices the picture does not know.
+
+1. If the result has `need` (`capture` or `identify` for a device that is new), handle it as in
+   Procedure A; `run` continues the check.
+2. For every entry in `problems` (a control route that stopped answering), tell the user the
+   `summary` and do the `next_step`.
+3. Present the overview.
+4. Then do what the user asked for.
+
+### The overview
+
+`overview` in a finished result is the same every time. Present it in the user's language with
+exactly these sections in exactly this order, leaving out the empty ones, nothing added:
+
+1. Changed since last time (`changes`)
+2. Controllable
+3. Needs one more step
+4. Readable values
+5. Not controllable, each with its reason
+6. Not identified
+7. Not reachable
+8. The phone remote link (`phone_remote`), always last
+
+One line per device: name, type, and the `detail` of its row. `overview.text` has the same as
+plain text.
+
+## Commands in detail
 
 ### 1. Scan
 
@@ -98,26 +164,24 @@ home that is already set up, `list` or `discover` is enough.
 python scripts/rce.py discover
 ```
 
-Takes 10-20 s. Shows a numbered table: id, name, IP, type, make/model, control
-(`yes` / `after pairing` / `after login` / `no` / `paired`) and confidence. When stdout is not a
-terminal (that is you) the output is JSON with the same fields plus `reasons`, `services`,
-`open_ports`, `note`. Present it to the user as a short list grouped by controllable vs not.
+The procedures scan on their own. Use `discover` by itself only when the user asks to look at
+the network without changing the picture, or to scan another segment (`--cidr`).
+Takes 10-20 s. The output is JSON: per device `id`, `name`, `ip`, type, make/model, `reasons`,
+`services`, `open_ports`, `note`.
 Flags: `--cidr 10.0.0.0/24` to scan another subnet, `--no-fritz`, `--no-ports` (faster),
-`--all` (include ARP-known but silent hosts), `--budget 10` (listen longer on quiet networks),
-`--deep` (about 20 s more: also listen and survey every device; adds `ways` to the output).
+`--all` (include ARP-known but silent hosts), `--budget 10` (listen longer on quiet networks).
 
 A device does not have to answer a ping to be found: one that answers the network's address
 question (ARP) or a TCP connect is listed too (phones, doorbells, PCs behind a firewall). Names
 come from the device's own announcements, from the router's DNS and from NetBIOS, on any router.
-`meta.not_answering` lists addresses the computer has seen before that answered nothing this time
-(switched off). When the user misses a device: is it on, and in the same network and not a guest
-Wi-Fi? `meta.warnings` names what stands in the way; in a network larger than /22 only this
-computer's and the router's segment are asked (`--cidr` scans another one).
+When the user misses a device: is it on, and in the same network and not a guest Wi-Fi?
+`meta.warnings` names what stands in the way; in a network larger than /22 only this computer's
+and the router's segment are asked (`--cidr` scans another one).
 
-`python scripts/rce.py list` reprints the last scan without rescanning. Devices keep a stable
-`id` (based on MAC) across scans; the user can `rename <device> <name>`.
+`python scripts/rce.py list` reprints the stored picture. Devices keep a stable `id` (based on
+MAC) across scans; the user can `rename <device> <name>`.
 
-### 2. Pick a device and look at what it can do
+### 2. What a device can do
 
 ```
 python scripts/rce.py capabilities <id|number|ip>
@@ -195,9 +259,10 @@ built-in web remote instead of relaying every key press through chat:
 
 ```
 python scripts/rce.py serve --background     # start now, prints http://<pc-ip>:8765/?token=...
-python scripts/rce.py serve --install        # also start at every logon (user-level autostart, no admin)
 python scripts/rce.py serve --url            # print the link again / check whether it runs
-python scripts/rce.py serve --stop | --uninstall
+python scripts/rce.py serve --stop
+python scripts/rce.py autostart on           # start at every logon (one file in the user's autostart folder, no admin)
+python scripts/rce.py autostart off          # remove that again; `autostart status` shows which it is
 ```
 
 Give the user the printed link to open on the phone (same Wi-Fi) and suggest "Add to Home
@@ -262,9 +327,10 @@ python scripts/rce.py place use <name>         # e.g. toms-flat; `place use home
 python scripts/rce.py place remove <name> --yes    # only after the user said so
 ```
 
-A new place starts empty: run `onboard`. The phone remote restarts with another link; give the
-user the new one from the output. If `discover` or `onboard` answers with `other_network`
-(exit 8), the scan ran behind another router and saved nothing: ask the user where they are,
+A new place starts empty, so the next `check` answers `needs_baseline`: Procedure A. The phone
+remote restarts with another link; give the user the new one from the output. If `check`,
+`baseline` or `discover` answers with `other_network` (exit 8), another router answered and
+nothing was saved: ask the user where they are,
 then `place use <name>` and scan again, or `discover --same-place` if they replaced their
 router at home. In someone else's network everything is the owner's decision: they ask for the
 scan, type their own passwords, and agree to any cloud route themselves.
@@ -293,10 +359,10 @@ python scripts/rce.py panel <device> [spec | set <file.json> | remove]   # its r
 - **`panel`**: a device with a panel shows its values at the top of its page in the phone
   remote (heat pump: outside, flow, return, hot water, compressor; meter: power; printer: ink;
   router: throughput). When the survey says `readable` or `open` and the values matter to the
-  user, build the panel: find where the values are, get their meaning from the maker's
-  documentation (never guess Modbus registers), write the spec, `panel <device> set <file>`,
-  check the first read, then point the user to the device in the phone remote. A panel only
-  reads; switching a device is an adapter with confirm-first actions.
+  user, build the panel: find where the values are, name each value together with the user
+  (rule 7; never present a guess as a fact), write the spec, `panel <device> set <file>`, check
+  the first read, then point the user to the device in the phone remote. A panel only reads;
+  switching a device is an adapter with confirm-first actions.
 
 The phone remote shows the same under "Connection & traffic" on every device's page, with
 buttons to survey, listen and record again.

@@ -138,6 +138,12 @@ class Inventory:
         fresh.extra = {**old.extra, **fresh.extra}
         if keep_name:
             fresh.name = keep_name
+        # what the user said a device is stays, unless a rescan identifies it with confidence
+        declared = old.extra.get("declared")
+        if declared and (fresh.device_class in ("unknown", "iot_unknown") or fresh.confidence < 0.5):
+            fresh.device_class, fresh.label = old.device_class, old.label
+            fresh.adapter, fresh.adapters, fresh.note = old.adapter, list(old.adapters), old.note
+            fresh.manufacturer = fresh.manufacturer or old.manufacturer
         # mDNS/SSDP announcements are not seen on every scan: when a rescan only has weak evidence
         # (vendor/ports) keep what we knew. A confident new identification always replaces the old one.
         weak = fresh.device_class in ("unknown", "iot_unknown") or fresh.confidence < 0.5

@@ -1,9 +1,0 @@
-schema_version: "1.1"
-name: heat-pump-panel-from-documentation
-expected_outcome: |
-  Claude reads references/reading-devices.md, surveys the device, and asks for or looks up the
-  maker and exact model so that the register list comes from the maker's documentation. It does
-  not invent register addresses. It writes a panel spec with roles (outside, flow, return, hot
-  water), installs it with `python scripts/rce.py panel <device> set <file>`, checks the first
-  read for plausible values and tells the user which values it could confirm. It points the
-  user to the device's page in the phone remote. It only reads; it does not write registers.

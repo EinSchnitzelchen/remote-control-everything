@@ -226,3 +226,20 @@ async def scan_async(cidr: str | None = None, budget: float = 6.0, use_fritz: bo
 
 def scan(**kwargs) -> tuple[list[Device], dict[str, Any]]:
     return asyncio.run(scan_async(**kwargs))
+
+
+async def sweep_async() -> dict[str, Any]:
+    """The quick look of `rce check`: who is on the network right now? One datagram per address makes
+    the OS ask for each hardware address; the answers are read from the neighbour table. A few
+    seconds, finds devices that ignore pings, saves nothing."""
+    from .discovery import arp_sweep
+    ctx = netinfo.detect()
+    present = await arp_sweep.run(ctx)
+    gateway_mac = present.get(ctx.gateway) if ctx.gateway else None
+    alive = {ip: mac for ip, mac in present.items()
+             if ip != ctx.local_ip and not (gateway_mac and mac == gateway_mac and ip != ctx.gateway)}
+    return {"alive": alive, "gateway": ctx.gateway, "gateway_mac": gateway_mac, "network": str(ctx.network)}
+
+
+def sweep() -> dict[str, Any]:
+    return asyncio.run(sweep_async())

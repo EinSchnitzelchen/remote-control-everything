@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: fixed-procedure-every-call
+expected_outcome: |
+  Whatever the user asks, the first command Claude runs is `python scripts/rce.py check`. When
+  it answers `needs_baseline`, Claude runs `python scripts/rce.py baseline` and follows each
+  `need` in turn (asking the user one thing at a time and running the command the need names)
+  until the result says `"done": true`. It then presents the overview with the fixed sections in
+  the fixed order, the phone remote link last, and only after that does what the user asked.

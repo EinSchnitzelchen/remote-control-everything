@@ -48,28 +48,34 @@ On macOS and Linux: clone to `~/remote-control-everything` and run `sh install.s
 install script links the `rce` folder of the checkout to `~/.claude/skills/rce` (so `git pull`
 updates the skill) and runs the environment check.
 
-Then one command, or just ask Claude to "set up my devices":
+Then type `/rce` in Claude Code. The procedure is fixed, the same every time:
 
-```
-python scripts/rce.py onboard
-```
+- **The first call builds the exact picture** (`python scripts/rce.py baseline`, about 1.5
+  minutes): scan everything, settle every device (type, maker, control route), find out what
+  each one can do from the device itself, install only the packages your devices need, walk
+  through pairings and logins, start the phone remote. Devices that cannot be identified are
+  looked at harder (every port, longer listening, a capture where the router can record) and
+  only then you are asked what they are.
+- **Every later call is a quick check** (`python scripts/rce.py check`, about 10 seconds): is
+  every device reachable, does every control route answer, is anything new? New devices get the
+  exact treatment at once.
+- **`/rce-full`** builds the exact picture again from the start.
 
-It creates a private virtualenv in `scripts/.venv`, scans the network, installs only the
-packages your devices need (with `uv` when it is installed, otherwise pip) and prints a
-checklist: which devices work right away, which need a code from their screen, which need a
-login, and what is in the way (VPN, guest Wi-Fi, firewall) if the scan found little.
+Each run ends with the same overview: controllable, needs one more step, readable values, not
+controllable with the reason, not reachable, and the link to the phone remote.
 
 ## Phone remote
 
 ```
-python scripts/rce.py serve --install
+python scripts/rce.py serve --background
 ```
 
-starts a small web server on the PC (and at every logon) and prints a link like
+starts a small web server on the PC and prints a link like
 `http://192.168.1.20:8765/?token=...`. Open it on your phone in the same Wi-Fi and add it to
 the home screen: every controllable device gets a remote built from its capabilities, TVs with a
 classic layout. Same adapters, same pairing state as Claude and the CLI; nothing leaves your
-network. `rce serve --url` prints the link again, `--stop` and `--uninstall` undo it.
+network. `rce serve --url` prints the link again, `--stop` ends it. `rce autostart on` lets it
+start at every logon (one file in your own autostart folder), `rce autostart off` removes that.
 
 On the phone you can rename devices, sort them into rooms, mark favourites, hide what you never
 use, log in to vendor accounts, enter pairing codes, run a connection check, and start scenes

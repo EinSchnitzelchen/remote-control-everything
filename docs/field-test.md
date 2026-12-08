@@ -10,7 +10,7 @@ that were never on the developer's desk, so a failure with a report is a good re
 |---|---|---|
 | **A. Your laptop in their Wi-Fi** | fastest; nothing is installed on their side | the laptop with the skill; a *place* for their network (below) |
 | **B. Their computer, from GitHub** | they want to keep using it | Claude Code, Python 3.11 - 3.13, git; their GitHub account invited to the private repo |
-| **C. Their computer, from a zip** | no GitHub account | Claude Code, Python 3.11 - 3.13; `dist/rce-skill.zip` unpacked to `~/.claude/skills/rce` |
+| **C. Their computer, from a zip** | no GitHub account | Claude Code, Python 3.11 - 3.13; `dist/rce-skill.zip` unpacked into `~/.claude/skills/` |
 
 For B, on their computer:
 
@@ -26,7 +26,8 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\remote-control-everyt
 The install script links the skill into Claude Code and runs `rce doctor`; the first run builds
 the skill's own virtualenv and takes about half a minute.
 
-For C, unpack the zip so that `SKILL.md` ends up at `~/.claude/skills/rce/SKILL.md`, then run
+For C, unpack the zip into `~/.claude/skills/`: it holds the two folders `rce` and `rce-full`, so
+`SKILL.md` ends up at `~/.claude/skills/rce/SKILL.md`. Then run
 `python ~/.claude/skills/rce/scripts/rce.py doctor` once.
 
 ## A. Your laptop: use a place
@@ -51,17 +52,18 @@ It is their network: scan it because they asked, let them type their own passwor
 forms in the phone remote, never through chat), and every cloud route is their decision.
 
 1. Join the normal Wi-Fi, not the guest network (guest networks isolate devices). VPN off.
-2. In Claude Code: "set up my devices" (runs `rce onboard`: scan, packages, listening, survey).
+2. In Claude Code: `/rce`. The first call in a network builds the exact picture (`rce baseline`):
+   scan, listening, a verdict per device, harder looks at devices that stay unidentified.
    Windows Firewall may ask once to allow Python: allow it for private networks.
-3. Walk through the `next_steps`: pairings first (codes from the TV may go through chat), then
-   logins, then cloud decisions.
-4. `rce serve --background`, open the printed link on a phone in the same Wi-Fi.
+3. Claude stops wherever only a person can go on: a network obstacle, the router login, a code
+   from a TV, a login, a cloud decision, the name of a device nothing could identify.
+4. The run ends with the overview and the phone remote's link: open it on a phone in the same Wi-Fi.
 
 ## What to try, and what a pass looks like
 
 | Step | Pass | If not |
 |---|---|---|
-| Scan (`onboard` / `discover`) | every device their router lists as online is in the table | note which are missing and how they are connected (guest Wi-Fi, repeater, LAN) |
+| Exact picture (`/rce`, first call) | every device their router lists as online is in the overview, none "not identified" | note which are missing and how they are connected (guest Wi-Fi, repeater, LAN) |
 | Identification | class and maker are right for TVs, speakers, lights, consoles, router | `rce report <device>` |
 | One TV or speaker | pairing works, power / volume / an app react | `rce diagnose <device>`, then `rce report <device>` |
 | One light or plug | on / off reacts within a second | same |
